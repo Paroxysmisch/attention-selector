@@ -6,10 +6,10 @@ API on 2026-11-26.
 
 | Method | Repo | Commit | License | Supported models | Integration status |
 |---|---|---|---|---|---|
-| HashAttention | skylight-org/skylight-research (moved from `xAlg-ai/sparse-attention-hub` -> `skylight-org/sparse-attention-hub` -> renamed) | 00e0fbc858f98dd03c5d7606ac6b667abcb16b70 | Apache-2.0 | Llama-3.1-8B (released weights), others via training | Not integrated (documented only) |
-| vAttention | same hub repo | same | Apache-2.0 | Hub's supported model list (Llama/Qwen families) | Not integrated |
-| MagicPIG | same hub repo | same | Apache-2.0 | Hub's supported model list | Not integrated |
-| Double Sparsity | same hub repo | same | Apache-2.0 | Hub's supported model list | Not integrated |
+| HashAttention | skylight-org/skylight-research (moved from `xAlg-ai/sparse-attention-hub` -> `skylight-org/sparse-attention-hub` -> renamed) | 00e0fbc858f98dd03c5d7606ac6b667abcb16b70 | MIT (per `pyproject.toml`; GitHub's license API misreported Apache-2.0) | Llama-3.1-8B (released weights), others via training | Not integrated: needs `ray` (new dep) + the released HAT weight file + gated Llama-3.1-8B access (HF_TOKEN never supplied this session) |
+| vAttention | same hub repo | same | MIT | Hub's supported model list (Llama/Qwen families) | Not integrated |
+| MagicPIG | same hub repo | same | MIT | Hub's supported model list | Not integrated |
+| Double Sparsity | same hub repo | same | MIT | Hub's supported model list | Not integrated |
 | ParisKV | amy-77/ParisKV | (unpinned; repo pre-release companion to ICML'26 paper, see sgl-project/sglang#27652) | none detected (no LICENSE file) | SGLang-integrated models | Not integrated; code appears to be a research prototype (`cache_hub/`) rather than a packaged library |
 | LessIsMore | DerrickYLJ/LessIsMore | (pin at clone time; last push 2025-09-12) | Apache-2.0 | Llama/Qwen reasoning models | Not integrated |
 | DELTA | hoenza/DELTA | (pin at clone time; last push 2026-05-14) | Apache-2.0 | Reasoning models (tested on AIME/GPQA) | Not integrated |

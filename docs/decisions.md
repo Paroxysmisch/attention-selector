@@ -158,3 +158,28 @@ reflection of this machine's unusually tight disk budget, not of the
 estimator being wrong. Phase 1 should revisit this once more disk is
 available, prioritizing RULER@64K and phase-switch restoration first
 (they're the ones cut hardest here).
+
+## 2026-11-26 — sparse-attention-hub integration: scoped to documentation only
+
+Cloned the repo (commit 00e0fbc8...) to check integration feasibility
+within the remaining session budget. Findings:
+- License is **MIT** (`pyproject.toml`'s `license` field), correcting the
+  earlier GitHub-API-derived guess of Apache-2.0 in
+  `docs/sparse_attention_survey.md`.
+- `HashAttentionTopKMasker`
+  (`sparse_attention_hub/sparse_attention/research_attention/maskers/fixed/implementations/hashattention_top_k.py`)
+  needs either an in-memory `hat_weights` dict or a `hat_weight_file`
+  (the released Llama-3.1-8B-Instruct HAT weights) and imports `ray.tune`
+  for its config's search space -- an additional dependency not otherwise
+  needed in this project.
+- Testing it for real needs `meta-llama/Llama-3.1-8B-Instruct`, which is
+  gated and still blocked on `HF_TOKEN` (see the HF_TOKEN decision above
+  -- never supplied this session).
+
+Given `ray` as a new dependency, locating/downloading the released HAT
+weight file, and the gated-model block all compounding, a real adapter +
+test was not attempted this session. The interface shape is understood
+(implements `add_mask` against `(query, key, value)` similar to this
+project's own `Selector.select`), which should make a Phase 1 adapter a
+half-day task, not a research problem. Recorded as a concrete Phase 1
+item.
