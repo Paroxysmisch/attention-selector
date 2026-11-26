@@ -183,3 +183,28 @@ test was not attempted this session. The interface shape is understood
 project's own `Selector.select`), which should make a Phase 1 adapter a
 half-day task, not a research problem. Recorded as a concrete Phase 1
 item.
+
+## 2026-11-26 — HF_TOKEN supplied; gated access still not granted
+
+User supplied `HF_TOKEN` via the session shell (`! export HF_TOKEN=...`).
+Verified via `huggingface_hub.whoami()`: the token authenticates
+correctly, is fine-grained, and has `canReadGatedRepos: True` scope —
+i.e. the token itself is valid and correctly scoped.
+
+However, actually fetching both gated assets still fails:
+- `meta-llama/Llama-3.1-8B-Instruct`: `config.json` returns **HTTP 403**
+  with the token attached.
+- `Idavidrein/gpqa` (`gpqa_diamond` config): `datasets.load_dataset`
+  raises `DatasetNotFoundError`: "Dataset ... is a gated dataset on the
+  Hub. Visit the dataset page ... to ask for access."
+
+This means the account has **not yet requested/been granted** access to
+either repo's specific gating form — a per-repo step on huggingface.co
+(accepting Meta's Llama license; filling GPQA's access-request form),
+separate from and in addition to having a valid, correctly-scoped
+token. No further automated retry will fix this; the user needs to
+visit:
+- https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct
+- https://huggingface.co/datasets/Idavidrein/gpqa
+
+and request/accept access on each page. Both remain blocked for Phase 0.

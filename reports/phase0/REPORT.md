@@ -61,8 +61,14 @@ figure/table from one command.
 - Disk: this machine had **131 GB** free, not the ~250 GB assumed by the
   brief; the trace-bank storage budget was cut to **~48 GB** actual usage
   (estimate; see §4, §9).
-- `HF_TOKEN` was never supplied this session: **Llama-3.1-8B-Instruct**
-  and **GPQA-Diamond** (both gated) were not downloaded or tested.
+- `HF_TOKEN` was supplied mid-session and authenticates correctly
+  (fine-grained, `canReadGatedRepos: True`), but the account has not
+  been granted access to either gated asset specifically: **Llama-3.1-
+  8B-Instruct** returns HTTP 403 and **GPQA-Diamond** raises
+  `DatasetNotFoundError` even with the token attached. This needs a
+  separate per-repo access request on huggingface.co (see
+  `docs/decisions.md`) — not something a token alone resolves. Both
+  remain untested.
 - The full Qwen3-8B trace bank (§4.5 in the brief) was **not run** —
   only the Qwen3-1.7B pilot. Time/compute budget this session went to
   infrastructure correctness first, per the brief's own ordering.
@@ -373,8 +379,9 @@ entries. Summary:
   (`xAlg-ai` → `skylight-org/sparse-attention-hub` → renamed
   `skylight-org/skylight-research`); license is MIT (corrected from an
   initial Apache-2.0 misreading of the GitHub API).
-- `HF_TOKEN` was never supplied this session; Llama-3.1-8B-Instruct and
-  GPQA-Diamond remain untested.
+- `HF_TOKEN` was supplied mid-session and authenticates with the right
+  scope, but the account lacks a granted access request on either
+  gated repo; Llama-3.1-8B-Instruct and GPQA-Diamond remain untested.
 - Storage estimate came in 3.3x over budget at the brief's own first
   fallback (6 sampled layers); cut to 4 layers + reduced RULER (10@32K/
   8@64K, from 30/30) + reduced phase-switch (8, from 20) to land at
@@ -382,9 +389,12 @@ entries. Summary:
 
 ## 10. Recommendations for Phase 1
 
-1. **Supply `HF_TOKEN`** and run Llama-3.1-8B-Instruct + GPQA-Diamond —
-   this unblocks HashAttention validation (released weights target
-   exactly this model) and one of the six planned datasets.
+1. **Request gated access** on huggingface.co for
+   `meta-llama/Llama-3.1-8B-Instruct` and `Idavidrein/gpqa` — a valid,
+   correctly-scoped `HF_TOKEN` was supplied this session but the
+   account still needs to accept each repo's own access form (§9); once
+   granted, these unblock HashAttention validation (released weights
+   target exactly this model) and one of the six planned datasets.
 2. **Run the full (scoped) Qwen3-8B trace bank** using
    `configs/capture.yaml` (48 GB estimate) — the single largest concrete
    gap versus the brief. Budget this as its own session; a rough
