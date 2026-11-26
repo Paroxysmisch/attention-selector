@@ -113,3 +113,19 @@ PaulGrahamEssays/wikitext haystack corpus) and the scorer (substring /
 exact-match on the extracted answer, not the official per-task scripted
 scorer). These are recorded here per the brief's "if you must reimplement,
 ... record the differences" instruction.
+
+## 2026-11-26 — sparse-attention-hub has moved orgs; located and pinned
+
+Per the brief's hint, the repo has indeed moved between GitHub
+organisations. Chain confirmed via the GitHub API: the original
+`xAlg-ai/sparse-attention-hub` now 301-redirects; the live location is
+`skylight-org/sparse-attention-hub`, which itself has been renamed to
+`skylight-org/skylight-research` (same repo, new name). Pinned commit:
+`00e0fbc858f98dd03c5d7606ac6b667abcb16b70` (2026-10-01). No `license`
+field was returned by the GitHub API for this repo -- check its LICENSE
+file manually before any redistribution; integration here is for
+internal research use only. See reports/phase0/REPORT.md for the full
+survey table (ParisKV, LessIsMore, DELTA, SeerAttention-R, TokenButler,
+BinaryPC) and integration status -- this was a research/documentation
+pass (§4.6 "survey, and integrate where feasible"), not full adapter
+code, given the session's time budget; it's recorded as a Phase 1 task.
