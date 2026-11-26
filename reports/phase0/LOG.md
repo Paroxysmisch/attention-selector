@@ -23,3 +23,13 @@ Running journal: what ran, when, how long, what broke. Newest last.
   line-length and one duplicate-CLI-command issue.
 - 14:22 — Committed scaffold (`feat: scaffold uv project...`) on `phase0`.
 - Next: vLLM 1-hour time-box, then models/capture backend.
+- 14:21-14:26 — vLLM time-box: `pip install vllm` in an isolated venv
+  succeeded quickly (cached wheels); first generation attempt failed
+  (flashinfer JIT couldn't find `libcudart` because `PATH` picked up a
+  stale conda `nvcc`). Fixed by exporting `CUDA_HOME=/usr/local/cuda-12.8`
+  + matching `LIBRARY_PATH`/`LD_LIBRARY_PATH`/`PATH`. Re-ran: Qwen3-1.7B
+  loaded, compiled, captured CUDA graphs, and generated correct text in
+  ~85s end-to-end (one-time warmup). **Decision: vLLM works**, kept in its
+  own venv (`scripts/setup_vllm_venv.sh`, `scripts/run_with_vllm_env.sh`)
+  since it requires a torch version incompatible with the main project's.
+  Total time spent: ~20 min, within the 1h budget. See decisions.md.

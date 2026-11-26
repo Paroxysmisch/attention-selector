@@ -52,8 +52,38 @@ provide a token mid-session rather than skip gated assets. Status: pending
 (see `reports/phase0/LOG.md` for when/whether it was supplied and gated
 assets — Llama-3.1-8B-Instruct, GPQA-Diamond — were reached).
 
-## 2026-11-26 — vLLM decision: deferred, time-boxed per brief
+## 2026-11-26 — vLLM: works, via an isolated venv (time-boxed attempt succeeded)
 
-Not yet attempted. Per the brief, spend at most ~1 hour; if it fails, fall
-back to HF `transformers` batched generation. Will record the actual
-attempt and outcome here when §4.4 is reached.
+Time-boxed to ~1h per the brief. Result: **vLLM works** on this GH200
+(aarch64) machine, but two issues had to be resolved:
+
+1. **Incompatible torch pin.** `pip install vllm` (vllm==0.34.0) resolves
+   `torch==2.14.0+cu130`, newer than the project's pinned `torch==2.10.0+cu128`
+   (chosen because it was the oldest aarch64+CUDA wheel available — see the
+   torch-pin decision above). Installing vllm into the main project venv
+   would silently bump torch project-wide. Fix: vLLM lives in a **separate
+   venv** (`/local/scratch/ys562/vllm_trial/.venv`), not as a `uv` dependency
+   group in `pyproject.toml`. This matches the brief's spirit ("keep heavy
+   optional deps in their own group") but goes one step further because the
+   two torch versions are mutually exclusive in one environment. Trace
+   *generation* (§4.4) can shell out to this venv; teacher-forced *capture*
+   (§4.5) always runs through the main project's `transformers`
+   (`AttentionInterface`-based) regardless of how a trace was generated, so
+   this split has no effect on capture correctness.
+2. **flashinfer JIT build failure**: `PATH` picked up a stale
+   `miniconda3/bin/nvcc` with no matching `libcudart` on its linker search
+   path (`ld: cannot find -lcudart`). Fix: export
+   `CUDA_HOME=/usr/local/cuda-12.8`, prepend its `bin` to `PATH`, and add
+   `/usr/local/cuda-12.8/targets/sbsa-linux/lib` to `LIBRARY_PATH` and
+   `LD_LIBRARY_PATH` before invoking vLLM. (`/usr/local/cuda-12.8` was
+   chosen to match the pinned torch `+cu128` build; `/usr/local/cuda-12.9`
+   or `-13.x` would also have driver support but risk toolkit/wheel
+   mismatches untested here.)
+
+Verified with: `Qwen/Qwen3-1.7B`, `max_model_len=2048`,
+`gpu_memory_utilization=0.5`, single-prompt generation — produced correct
+, coherent text in ~1.5 minutes wall time (most of it one-time CUDA-graph
+capture + flashinfer JIT warmup, which are cached after the first run).
+Total time spent on this item: ~20 minutes (within the 1h budget).
+
+See `scripts/run_with_vllm_env.sh` for the env vars needed to reproduce.
