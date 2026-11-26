@@ -65,6 +65,19 @@ def profile_all() -> None:
     run_all_main()
 
 
+@app.command("pilot")
+def run_pilot_cmd() -> None:
+    """Run the Phase 0 pilot: Qwen3-1.7B on a few AIME/RULER/phase-switch
+    items, end to end through generation, capture, and the trace bank."""
+    import json
+
+    from sparsesel.generate.pilot import run_pilot
+    from sparsesel.paths import data_root
+
+    result = run_pilot(data_root())
+    typer.echo(json.dumps({k: v for k, v in result.items() if k != "summary_rows"}, indent=2))
+
+
 def main() -> None:
     app()
 
