@@ -1,0 +1,25 @@
+# Phase 0 run log
+
+Running journal: what ran, when, how long, what broke. Newest last.
+
+## 2026-11-26
+
+- 14:12 — Checked hardware: aarch64 Grace+GH200, 95 GiB HBM (torch-reported),
+  573 GiB CPU RAM, driver CUDA UMD 13.3, system nvcc 12.6. `/local/scratch`
+  had 131 GiB free; `/auto/homes/ys562` (home) was at 100% (0 free).
+- 14:14 — `git init`, created `phase0` branch off an empty `main`.
+- 14:15 — `uv init --package`; redirected uv/HF/pyright caches to scratch
+  (home was full — see decisions.md). Installed Python 3.12.12 via uv.
+- 14:18 — `uv add` resolved full dependency set incl. `torch==2.10.0+cu128`
+  (only aarch64+CUDA wheel available on the index — see decisions.md).
+  Disk after sync: 126 GiB free (venv + downloads cost ~5-6 GiB — lighter
+  than feared, likely due to wheel cache dedup; will re-check after model
+  weight downloads).
+- 14:19 — `uv run sparsesel env` → `docs/environment.md` generated
+  successfully. `uv run sparsesel smoke-test`: bf16 4096x4096 matmul
+  45.46 ms, SDPA call shape (1,8,128,64) bf16 — **PASSED**.
+- 14:21 — `ruff check`, `ruff format --check`, `pytest -q` (2 tests, storage
+  estimator unit tests), `pyright` (0 errors) all pass after fixing one
+  line-length and one duplicate-CLI-command issue.
+- 14:22 — Committed scaffold (`feat: scaffold uv project...`) on `phase0`.
+- Next: vLLM 1-hour time-box, then models/capture backend.
