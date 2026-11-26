@@ -1,0 +1,254 @@
+{
+  "hbm_read": [
+    {
+      "size_mb": 64,
+      "median_ms": 0.03999999910593033,
+      "q1_ms": 0.038704000413417816,
+      "q3_ms": 0.04118400067090988,
+      "achieved_gbps": 1562.5000349245975
+    },
+    {
+      "size_mb": 256,
+      "median_ms": 0.09313599765300751,
+      "q1_ms": 0.09250399470329285,
+      "q3_ms": 0.09430400282144547,
+      "achieved_gbps": 2684.2467606500923
+    },
+    {
+      "size_mb": 1024,
+      "median_ms": 0.30564799904823303,
+      "q1_ms": 0.30507999658584595,
+      "q3_ms": 0.30748000741004944,
+      "achieved_gbps": 3271.737433629311
+    }
+  ],
+  "h2d_copy": [
+    {
+      "size_mb": 16,
+      "pageable": {
+        "median_ms": 0.07023999840021133,
+        "q1_ms": 0.0692639946937561,
+        "q3_ms": 0.0708560049533844,
+        "achieved_gbps": 222.45159959959494
+      },
+      "pinned": {
+        "median_ms": 0.05636800080537796,
+        "q1_ms": 0.05596800148487091,
+        "q3_ms": 0.056967999786138535,
+        "achieved_gbps": 277.19627761765946
+      }
+    },
+    {
+      "size_mb": 64,
+      "pageable": {
+        "median_ms": 0.20150399208068848,
+        "q1_ms": 0.20081599056720734,
+        "q3_ms": 0.2027759999036789,
+        "achieved_gbps": 310.1675522883589
+      },
+      "pinned": {
+        "median_ms": 0.18769600987434387,
+        "q1_ms": 0.18755999207496643,
+        "q3_ms": 0.1878800094127655,
+        "achieved_gbps": 332.98523523138095
+      }
+    },
+    {
+      "size_mb": 256,
+      "pageable": {
+        "median_ms": 0.7233279943466187,
+        "q1_ms": 0.7224079966545105,
+        "q3_ms": 0.7237200140953064,
+        "achieved_gbps": 345.62467090164915
+      },
+      "pinned": {
+        "median_ms": 0.7228479981422424,
+        "q1_ms": 0.7219600081443787,
+        "q3_ms": 0.7236959934234619,
+        "achieved_gbps": 345.85417770058604
+      }
+    }
+  ],
+  "scattered_gather_cpu_side": [
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 1,
+      "frac_selected": 0.005,
+      "median_ms": 0.05166400223970413,
+      "q1_ms": 0.04982399940490723,
+      "q3_ms": 0.24376800656318665,
+      "achieved_gbps": 12.072293587242987
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 1,
+      "frac_selected": 0.01,
+      "median_ms": 0.05119999870657921,
+      "q1_ms": 0.04992000013589859,
+      "q3_ms": 0.05239200219511986,
+      "achieved_gbps": 24.400652071337856
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 1,
+      "frac_selected": 0.02,
+      "median_ms": 0.05339200049638748,
+      "q1_ms": 0.052928000688552856,
+      "q3_ms": 0.05478399991989136,
+      "achieved_gbps": 46.79777280780915
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 1,
+      "frac_selected": 0.05,
+      "median_ms": 0.0825280025601387,
+      "q1_ms": 0.08161599934101105,
+      "q3_ms": 0.08431999385356903,
+      "achieved_gbps": 75.71338124342033
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 1,
+      "frac_selected": 0.1,
+      "median_ms": 0.14187198877334595,
+      "q1_ms": 0.13310399651527405,
+      "q3_ms": 0.28678399324417114,
+      "achieved_gbps": 88.09953042096582
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 1,
+      "frac_selected": 0.2,
+      "median_ms": 0.2298080027103424,
+      "q1_ms": 0.22815999388694763,
+      "q3_ms": 0.2329999953508377,
+      "achieved_gbps": 108.78480399041534
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 16,
+      "frac_selected": 0.005,
+      "median_ms": 0.04907200112938881,
+      "q1_ms": 0.04790399968624115,
+      "q3_ms": 0.049855999648571014,
+      "achieved_gbps": 12.437877984447338
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 16,
+      "frac_selected": 0.01,
+      "median_ms": 0.05020800232887268,
+      "q1_ms": 0.04836000129580498,
+      "q3_ms": 0.05095199868083,
+      "achieved_gbps": 24.31291962193885
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 16,
+      "frac_selected": 0.02,
+      "median_ms": 0.052880000323057175,
+      "q1_ms": 0.05231200158596039,
+      "q3_ms": 0.0541360005736351,
+      "achieved_gbps": 46.745911744012815
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 16,
+      "frac_selected": 0.05,
+      "median_ms": 0.0804160013794899,
+      "q1_ms": 0.0790880024433136,
+      "q3_ms": 0.08153600245714188,
+      "achieved_gbps": 77.41725316732591
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 16,
+      "frac_selected": 0.1,
+      "median_ms": 0.13078400492668152,
+      "q1_ms": 0.12866400182247162,
+      "q3_ms": 0.13250400125980377,
+      "achieved_gbps": 95.43743105376171
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 16,
+      "frac_selected": 0.2,
+      "median_ms": 0.22356799244880676,
+      "q1_ms": 0.22149600088596344,
+      "q3_ms": 0.2258640080690384,
+      "achieved_gbps": 111.79550440387021
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 64,
+      "frac_selected": 0.005,
+      "median_ms": 0.21372801065444946,
+      "q1_ms": 0.2120639979839325,
+      "q3_ms": 0.21704800426959991,
+      "achieved_gbps": 2.85573968817219
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 64,
+      "frac_selected": 0.01,
+      "median_ms": 0.4079200029373169,
+      "q1_ms": 0.4055440127849579,
+      "q3_ms": 0.4240320026874542,
+      "achieved_gbps": 2.9925061683910106
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 64,
+      "frac_selected": 0.02,
+      "median_ms": 0.7907359600067139,
+      "q1_ms": 0.787335991859436,
+      "q3_ms": 0.7951200008392334,
+      "achieved_gbps": 3.0875113482625363
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 64,
+      "frac_selected": 0.05,
+      "median_ms": 1.9676480293273926,
+      "q1_ms": 1.963919997215271,
+      "q3_ms": 1.9697120189666748,
+      "achieved_gbps": 3.1639733553506066
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 64,
+      "frac_selected": 0.1,
+      "median_ms": 3.971695899963379,
+      "q1_ms": 3.9525680541992188,
+      "q3_ms": 4.071911811828613,
+      "achieved_gbps": 3.134976138307771
+    },
+    {
+      "method": "cpu_gather_then_pinned_copy",
+      "num_tokens": 65536,
+      "page_size": 64,
+      "frac_selected": 0.2,
+      "median_ms": 7.928768157958984,
+      "q1_ms": 7.905495643615723,
+      "q3_ms": 8.349847793579102,
+      "achieved_gbps": 3.140758217908384
+    }
+  ]
+}
