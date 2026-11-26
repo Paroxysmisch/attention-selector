@@ -33,3 +33,18 @@ Running journal: what ran, when, how long, what broke. Newest last.
   own venv (`scripts/setup_vllm_venv.sh`, `scripts/run_with_vllm_env.sh`)
   since it requires a torch version incompatible with the main project's.
   Total time spent: ~20 min, within the 1h budget. See decisions.md.
+- 14:30-14:45 — Implemented attention-capture backend
+  (`src/sparsesel/capture/attention_capture.py`): custom attention fn
+  registered via `transformers.AttentionInterface`, capturing post-q/k-norm
+  post-RoPE q/k, raw v, and the model's own attn_output for selected
+  layers; forward pre-hooks on decoder layers capture the residual-stream
+  input + position_ids/cache_position (visible to hooks since RoPE happens
+  inside the attention submodule, not at the decoder-layer boundary).
+  Verified against real Qwen3-1.7B (GPU): recomputed fp32-softmax attention
+  matches the model's own SDPA output for >99% of entries within
+  atol=1e-2+rtol=0.05 (bf16-level agreement) at layers {0, 13, 27}; and
+  teacher-forced logprobs of generated tokens match greedy-generation
+  logprobs within 0.05 nats for all 10 tested tokens. Both required
+  correctness tests (§4.2) pass. Fixed pyright/ruff issues (transformers
+  stub typing quirks around `from_pretrained`/`.to`; `dtype=` kwarg does
+  not exist in transformers 4.55.4, must be `torch_dtype=`).

@@ -1,0 +1,67 @@
+# Model registry for Phase 0. Verify each `hf_id` and `revision` before use
+# (§4.2 / docs/decisions.md). `gated` models require HF_TOKEN with granted
+# access; if access fails, skip and record per docs/decisions.md.
+#
+# Head counts/dims below are confirmed against each model's live
+# config.json on 2026-11-26 (see reports/phase0/LOG.md), except
+# llama_3_1_8b_instruct which is gated and returned HTTP 401 without a
+# token; its values are the publicly documented Llama-3.1-8B architecture
+# and must be re-verified once HF_TOKEN grants access.
+models:
+  qwen3_1_7b:
+    role: development
+    hf_id: Qwen/Qwen3-1.7B
+    revision: main
+    gated: false
+    num_q_heads: 16
+    num_kv_heads: 8
+    head_dim: 128
+    thinking_mode: true
+    sampling:
+      temperature: 0.6
+      top_p: 0.95
+      top_k: 20
+      max_new_tokens: 32768
+
+  qwen3_8b:
+    role: primary
+    hf_id: Qwen/Qwen3-8B
+    revision: main
+    gated: false
+    num_q_heads: 32
+    num_kv_heads: 8
+    head_dim: 128
+    thinking_mode: true
+    sampling:
+      temperature: 0.6
+      top_p: 0.95
+      top_k: 20
+      max_new_tokens: 32768
+
+  r1_distill_llama_8b:
+    role: secondary
+    hf_id: deepseek-ai/DeepSeek-R1-Distill-Llama-8B
+    revision: main
+    gated: false
+    num_q_heads: 32
+    num_kv_heads: 8
+    head_dim: 128  # hidden_size=4096 / num_attention_heads=32; config.json head_dim is null
+    thinking_mode: false
+    sampling:
+      temperature: 0.6
+      top_p: 0.95
+      max_new_tokens: 32768
+
+  llama_3_1_8b_instruct:
+    role: secondary_gated
+    hf_id: meta-llama/Llama-3.1-8B-Instruct
+    revision: main
+    gated: true
+    num_q_heads: 32
+    num_kv_heads: 8
+    head_dim: 128
+    thinking_mode: false
+    sampling:
+      temperature: 0.6
+      top_p: 0.9
+      max_new_tokens: 32768
