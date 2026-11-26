@@ -65,11 +65,16 @@ ruler_tasks:
   - common_word_extraction
   - qa
 ruler_context_lengths: [32768, 65536]
-ruler_items_per_task_per_length: 5  # scaled down from a larger count; see decisions.md (disk budget)
+# Final counts per storage-estimate pass (configs/capture.yaml / decisions.md):
+# 10 items @32K (not evenly divisible by 6 tasks -- round-robin task assignment),
+# 8 items @64K. Scaled down hard from an original 5/task/length (30 each)
+# because RULER@64K alone would have been 67.5 GiB of the 157.5 GiB total
+# the unscoped config estimated to -- see docs/decisions.md.
+ruler_items_per_length: {32768: 10, 65536: 8}
 
 # New synthetic datasets (§4.3), generated natively, no external source.
 phase_switch:
-  num_items: 20
+  num_items: 8  # cut from 20 for the storage budget; see decisions.md
   context_lengths: [16384, 32768, 65536]  # target prompt token counts (brief: "16-64K")
 
 multiturn:

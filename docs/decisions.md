@@ -129,3 +129,32 @@ survey table (ParisKV, LessIsMore, DELTA, SeerAttention-R, TokenButler,
 BinaryPC) and integration status -- this was a research/documentation
 pass (§4.6 "survey, and integrate where feasible"), not full adapter
 code, given the session's time budget; it's recorded as a Phase 1 task.
+
+## 2026-11-26 — Storage estimate run; final cuts recorded
+
+`sparsesel store estimate` (configs/capture.yaml) against the brief's
+original scope (8 sampled layers, 30 AIME/MATH/GPQA each, 30 RULER items
+per length, 20 phase-switch) was never run as-is; the first realistic
+pass (6 sampled layers -- the brief's own first fallback -- with 30 RULER
+items per length) already came to **157.5 GiB**, far over the ~60 GB cap
+(see the disk-budget decision above). Breakdown: RULER@64K alone was
+67.5 GiB, RULER@32K 33.75 GiB -- RULER dominates because each trace
+stores full-length k/v for every sampled layer regardless of how long the
+generation is.
+
+Applied both of the brief's fallback levers at once (cut layers further,
+then cut RULER count) rather than one at a time, since neither alone got
+under budget without eliminating the dataset: sampled layers 6 -> **4**,
+RULER items **10 @32K / 8 @64K** (from 30/30), phase-switch **8** items
+(from 20). Final estimate: **48.0 GiB** (see
+`reports/phase0/tables/storage_estimate.json`), leaving ~12 GB headroom
+against the 60 GB cap for the manifest, oracle-stats parquet, and
+profiling tables. AIME/MATH-500/GPQA/LongBench/multiturn counts were left
+at the brief's original numbers since they are cheap (short contexts).
+
+This cut is deeper than the brief anticipated (its own fallback order
+assumed cutting RULER count alone, at 6 layers, would suffice) -- a
+reflection of this machine's unusually tight disk budget, not of the
+estimator being wrong. Phase 1 should revisit this once more disk is
+available, prioritizing RULER@64K and phase-switch restoration first
+(they're the ones cut hardest here).

@@ -1,0 +1,49 @@
+# Capture config for a scoped full Qwen3-8B trace-bank run (§4.5).
+# Scoped to fit the ~60 GB storage cap documented in docs/decisions.md
+# ("Disk budget cut from ~250 GB to ~60 GB") -- numbers below are checked
+# against that cap via `sparsesel store estimate` before any run starts.
+model:
+  name: Qwen3-8B
+  num_q_heads: 32
+  num_kv_heads: 8
+  head_dim: 128
+
+layers_sampled: 4  # second fallback per decisions.md: 8 -> 6 (157.5 GiB, over
+                   # cap) -> 4 + fewer RULER/phase-switch items (below, ~48 GiB)
+
+datasets:
+  - name: aime_2024
+    num_items: 30
+    approx_tokens: 4096   # prompt (~200) + full 32768 generation budget would
+                          # dominate storage; estimate uses a conservative
+                          # typical completion length, not the max budget
+  - name: aime_2025
+    num_items: 30
+    approx_tokens: 4096
+  - name: math_500
+    num_items: 50
+    approx_tokens: 2048
+  - name: gpqa_diamond
+    num_items: 30
+    approx_tokens: 2048
+  - name: ruler_32k
+    num_items: 10  # cut from 30 (6 tasks x 5/task); see decisions.md
+    approx_tokens: 32768
+  - name: ruler_64k
+    num_items: 8  # cut from 30; RULER@64K dominates storage, cut hardest
+    approx_tokens: 65536
+  - name: longbench_multifieldqa_zh
+    num_items: 20
+    approx_tokens: 8192
+  - name: longbench_lcc
+    num_items: 20
+    approx_tokens: 8192
+  - name: longbench_repobench_p
+    num_items: 20
+    approx_tokens: 8192
+  - name: phase_switch
+    num_items: 8  # cut from 20
+    approx_tokens: 32768
+  - name: multiturn
+    num_items: 20
+    approx_tokens: 4096

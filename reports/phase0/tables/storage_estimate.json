@@ -1,0 +1,83 @@
+{
+  "model": "Qwen3-8B",
+  "rows": [
+    {
+      "dataset": "aime_2024",
+      "num_items": 30,
+      "approx_tokens": 4096,
+      "per_trace_gib": 0.09375,
+      "dataset_total_gib": 2.8125
+    },
+    {
+      "dataset": "aime_2025",
+      "num_items": 30,
+      "approx_tokens": 4096,
+      "per_trace_gib": 0.09375,
+      "dataset_total_gib": 2.8125
+    },
+    {
+      "dataset": "math_500",
+      "num_items": 50,
+      "approx_tokens": 2048,
+      "per_trace_gib": 0.046875,
+      "dataset_total_gib": 2.34375
+    },
+    {
+      "dataset": "gpqa_diamond",
+      "num_items": 30,
+      "approx_tokens": 2048,
+      "per_trace_gib": 0.046875,
+      "dataset_total_gib": 1.40625
+    },
+    {
+      "dataset": "ruler_32k",
+      "num_items": 10,
+      "approx_tokens": 32768,
+      "per_trace_gib": 0.75,
+      "dataset_total_gib": 7.5
+    },
+    {
+      "dataset": "ruler_64k",
+      "num_items": 8,
+      "approx_tokens": 65536,
+      "per_trace_gib": 1.5,
+      "dataset_total_gib": 12.0
+    },
+    {
+      "dataset": "longbench_multifieldqa_zh",
+      "num_items": 20,
+      "approx_tokens": 8192,
+      "per_trace_gib": 0.1875,
+      "dataset_total_gib": 3.75
+    },
+    {
+      "dataset": "longbench_lcc",
+      "num_items": 20,
+      "approx_tokens": 8192,
+      "per_trace_gib": 0.1875,
+      "dataset_total_gib": 3.75
+    },
+    {
+      "dataset": "longbench_repobench_p",
+      "num_items": 20,
+      "approx_tokens": 8192,
+      "per_trace_gib": 0.1875,
+      "dataset_total_gib": 3.75
+    },
+    {
+      "dataset": "phase_switch",
+      "num_items": 8,
+      "approx_tokens": 32768,
+      "per_trace_gib": 0.75,
+      "dataset_total_gib": 6.0
+    },
+    {
+      "dataset": "multiturn",
+      "num_items": 20,
+      "approx_tokens": 4096,
+      "per_trace_gib": 0.09375,
+      "dataset_total_gib": 1.875
+    }
+  ],
+  "grand_total_gib": 48.0
+}
