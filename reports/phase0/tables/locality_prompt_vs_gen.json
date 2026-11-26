@@ -1,0 +1,17 @@
+[
+  {
+    "dataset": "aime_pilot",
+    "prompt_mass": 0.4058731290942183,
+    "gen_mass": 0.5941268711217634
+  },
+  {
+    "dataset": "phase_switch_pilot",
+    "prompt_mass": 0.6567772922030756,
+    "gen_mass": 0.3432227044121442
+  },
+  {
+    "dataset": "ruler_pilot",
+    "prompt_mass": 0.6437928795626844,
+    "gen_mass": 0.35620711920544157
+  }
+]
