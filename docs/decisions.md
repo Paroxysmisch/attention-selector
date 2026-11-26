@@ -87,3 +87,29 @@ capture + flashinfer JIT warmup, which are cached after the first run).
 Total time spent on this item: ~20 minutes (within the 1h budget).
 
 See `scripts/run_with_vllm_env.sh` for the env vars needed to reproduce.
+
+## 2026-11-26 — RULER: native reimplementation, not NVIDIA's official scripts
+
+The brief prefers NVIDIA's official RULER data-preparation scripts
+(github.com/NVIDIA/RULER) "with the model's tokenizer" over a static HF
+dataset, because RULER's needle-in-haystack/variable-tracking/word-extraction
+tasks are generated to hit an *exact* token-length target for a given
+tokenizer — there is no tokenizer-agnostic universal RULER dataset.
+Checked candidate static HF datasets first:
+`simonjegou/ruler` only ships pre-built contexts at 4096/8192/16384 tokens
+(not the 32K/64K the brief needs); `SaylorTwift/RULER-*` are pre-tokenized
+for the Llama-3.1 tokenizer specifically, not reusable across models.
+
+Decision: reimplement RULER's task generators natively in
+`src/sparsesel/data/ruler/`, parameterized by a `PreTrainedTokenizerBase`
+so each model gets contexts padded with filler text to hit the target
+token count exactly, following the published task specs (Hsieh et al.,
+"RULER: What's the Real Context Size of Your Long-Context Language
+Models?", 2024). Implemented subset: multi-key NIAH (2 and 3 keys),
+multi-value NIAH, variable tracking, common/frequent-word extraction, QA.
+Differences from the official implementation are the simplified haystack
+filler-text source (procedurally generated sentences, not the original
+PaulGrahamEssays/wikitext haystack corpus) and the scorer (substring /
+exact-match on the extracted answer, not the official per-task scripted
+scorer). These are recorded here per the brief's "if you must reimplement,
+... record the differences" instruction.
