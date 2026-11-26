@@ -19,14 +19,7 @@ from __future__ import annotations
 import torch
 from torch import Tensor
 
-
-def _expand_kv_heads(k: Tensor, num_q_heads: int) -> Tensor:
-    """Repeat KV heads to match Q heads for GQA (group g = q_head // group_size)."""
-    num_kv_heads = k.shape[1]
-    if num_kv_heads == num_q_heads:
-        return k
-    group_size = num_q_heads // num_kv_heads
-    return k.repeat_interleave(group_size, dim=1)
+from sparsesel.gqa import expand_kv_heads as _expand_kv_heads
 
 
 def causal_attention_weights(
