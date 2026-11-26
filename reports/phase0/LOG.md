@@ -48,3 +48,78 @@ Running journal: what ran, when, how long, what broke. Newest last.
   correctness tests (§4.2) pass. Fixed pyright/ruff issues (transformers
   stub typing quirks around `from_pretrained`/`.to`; `dtype=` kwarg does
   not exist in transformers 4.55.4, must be `torch_dtype=`).
+
+## 2026-11-26 (continued)
+
+- 14:28 — Oracle attention statistics (`capture/oracle_stats.py`)
+  implemented and unit-tested against an explicit-loop brute-force
+  reference (8 tests, causal masking + GQA covered). Committed.
+- 14:32 — Selector interface + native selectors (oracle top-k/top-p,
+  sink+local, random, Quest) implemented and unit-tested (8 tests,
+  including Quest's page min/max bounds vs. brute force). Committed.
+- 14:36 — Offline replay engine + metrics implemented and tested
+  (3 tests: oracle top-k exact at full budget, beats random at a tight
+  budget, top-k recall = 1 when reference k = budget). Committed.
+- 14:38 — GH200 profiling suite written (bandwidth, decode attention,
+  selector primitives, decode-step breakdown). Ran the fast suites
+  (bandwidth/decode-attention/selector-primitives) immediately: HBM read
+  peaked at 3.27 TB/s; pinned vs. pageable H2D copy were statistically
+  identical (~346 GB/s both, unlike typical PCIe systems -- GH200's
+  NVLink-C2C hardware address translation). Committed results.
+- 14:40-14:42 — Ran the Qwen3-8B decode-step breakdown (downloads the
+  model, ~16 GB): 9/20 context x batch configs fit in GPU memory, 11
+  OOM'd; step time was ~37ms almost flat from 8K-128K context at
+  batch=1 (launch-overhead bound, not memory-bound, at this scale).
+  Committed.
+- 14:45 — Native RULER task generators implemented and tested against
+  the real Qwen3-1.7B tokenizer (token-length targeting within 5%,
+  answer retrievability, all 6 registered generators). Committed.
+- 14:50 — Phase-switch and multi-turn synthetic datasets implemented
+  and tested. Committed.
+- 14:52 — Dataset registry (`configs/datasets.yaml`) + loaders for
+  AIME/MATH-500/GPQA/LongBench; verified AIME24 (30 items) and MATH-500
+  (500 items, 134 at level 5) actually load with the expected fields.
+  Committed.
+- 14:53 — Trace-bank storage format (safetensors + Parquet manifest)
+  implemented and tested (write/reload roundtrip, manifest dedup,
+  resumability). Committed.
+- 14:55-15:00 — Pilot script written and run: Qwen3-1.7B, 5 AIME + 5
+  RULER + 2 phase-switch items, end to end through generation, capture,
+  and the trace bank (12 traces). AIME 0/5 correct (expected --
+  `max_new_tokens=512` is far short of what AIME needs), RULER 3/5,
+  phase-switch 1/2. Committed trace bank + first-look analyses
+  (concentration by layer, locality vs. position, selectors vs.
+  position with bootstrap CIs, drift teaser) -- all figures/tables
+  regenerate via `sparsesel report build`.
+- 15:01 — Surveyed external sparse-attention methods for §4.6: located
+  `sparse-attention-hub` after an org move + rename (confirmed via
+  GitHub API redirect chain), plus ParisKV, LessIsMore, DELTA,
+  SeerAttention-R, TokenButler, BinaryPC repos/commits/licenses. Cloned
+  the hub repo to check HashAttention adapter feasibility (needs `ray`
+  + gated Llama-3.1-8B weights, neither available this session) --
+  no adapter written, recorded as a Phase 1 task.
+- 15:02 — Storage estimate run for the full (scoped) Qwen3-8B trace
+  bank: the brief's own first fallback (6 sampled layers, full item
+  counts) estimated 157.5 GiB, 3.3x over the ~60 GB cap. Cut to 4
+  layers + reduced RULER (10@32K/8@64K) + reduced phase-switch (8) ->
+  48.0 GiB. Committed.
+- 15:03-15:08 — Online sanity check (oracle top-k @2% via simulated
+  sparsity vs. dense, 5 AIME, Qwen3-1.7B): first attempt failed
+  (`RuntimeError: invalid dtype for bias` -- the float32 mask needed
+  casting to the query's bf16 dtype before combining with SDPA's
+  attn_mask). Fixed and reran successfully: both paths completed, same
+  output length (hit the 512-token cap), 0% accuracy both (uninformative
+  at this budget), sparse path slower than dense as expected (simulated
+  sparsity still computes dense scores to build the mask). Committed.
+- 15:10 — Installed pre-commit git hook (redirected `PRE_COMMIT_HOME` to
+  scratch -- home was at 0 bytes free again from an HF download that
+  forgot to set `HF_HOME`, cleaned up twice this session, see
+  decisions.md). Wrote README.md and this final report. 36/36 tests,
+  lint/format/typecheck all clean at every commit point.
+
+**Not run this session** (see REPORT.md §9/§10 for the full list):
+full Qwen3-8B trace bank; Llama-3.1-8B-Instruct and GPQA-Diamond
+(gated, no `HF_TOKEN`); any external-method adapter (HashAttention,
+vAttention, MagicPIG, Double Sparsity, or the other six surveyed
+methods); bandwidth-benchmark method (b) (GPU kernel reading host
+memory directly); phase-switch token-position boundary analysis.
