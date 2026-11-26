@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright_cache/
+
+# Data / models / secrets
+data/
+*.safetensors
+*.bin
+*.pt
+*.ckpt
+.env
+*.token
+
+# OS / editor
+.DS_Store
+*.swp
+
+# uv
+uv-cache/
