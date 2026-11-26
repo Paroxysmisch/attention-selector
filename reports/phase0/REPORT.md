@@ -245,11 +245,26 @@ Full survey notes: [`docs/sparse_attention_survey.md`](../../docs/sparse_attenti
 
 Oracle top-k at a 2% budget, implemented as simulated sparsity (masking
 dense decode attention down to the true top-k keys at every layer, every
-step) vs. dense, Qwen3-1.7B, 5 AIME problems, `max_new_tokens=512`:
+step) vs. dense, Qwen3-1.7B, 5 AIME problems, `max_new_tokens=512`
+(`tables/online_sanity_check.json`):
 
-*(numbers filled in from `tables/online_sanity_check.json` — see table
-for the up-to-date values; both paths ran to completion without errors,
-which is the point of this smoke test.)*
+| | accuracy | mean output length | mean wall time/item |
+|---|---|---|---|
+| dense | 0% | 512.0 tok | 15.5 s |
+| sparse (oracle top-k @2%) | 0% | 512.0 tok | 19.4 s |
+
+Both paths ran to completion without errors and produced identical
+output lengths (both hit the 512-token cap — AIME needs far more tokens
+of reasoning than this budget allows, so 0% accuracy on both sides is
+expected and uninformative, not a correctness signal). The sparse path
+was *slower*, as expected: "simulated sparsity" computes a full dense
+attention score matrix to build the mask and then still runs dense SDPA
+— it demonstrates the online code path works, not a speedup (a real
+speedup needs an actual sparse kernel, out of scope for Phase 0). The
+one substantive finding is structural: the online masked-attention path
+runs correctly through `model.generate()` end to end, validating that
+the `AttentionInterface` masking mechanism used here is compatible with
+HF's generation loop and KV-cache handling.
 
 ## 7. Profiling
 

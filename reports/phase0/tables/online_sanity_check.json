@@ -1,0 +1,72 @@
+{
+  "budget_frac": 0.02,
+  "num_items": 5,
+  "summary": {
+    "dense": {
+      "accuracy": 0.0,
+      "mean_output_len": 512.0,
+      "mean_elapsed_s": 15.54264064580202
+    },
+    "sparse": {
+      "accuracy": 0.0,
+      "mean_output_len": 512.0,
+      "mean_elapsed_s": 19.38779466021806
+    }
+  },
+  "raw": {
+    "dense": [
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 16.08784836495761
+      },
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 15.53633730194997
+      },
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 15.360208600992337
+      },
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 15.384947349084541
+      },
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 15.343861612025648
+      }
+    ],
+    "sparse": [
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 19.337896751007065
+      },
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 19.4586247819243
+      },
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 19.45782665105071
+      },
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 19.394791148020886
+      },
+      {
+        "correct": false,
+        "output_len": 512,
+        "elapsed_s": 19.28983396908734
+      }
+    ]
+  }
+}
