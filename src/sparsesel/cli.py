@@ -56,6 +56,15 @@ def report_build() -> None:
     build_all()
 
 
+@app.command("profile")
+def profile_all() -> None:
+    """Run all GH200 profiling microbenchmarks (§4.7) and write results
+    to reports/phase0/tables/."""
+    from sparsesel.profiling.run_all import main as run_all_main
+
+    run_all_main()
+
+
 def main() -> None:
     app()
 
