@@ -1,5 +1,5 @@
 """Pilot trace generation + capture (§4.4): Qwen3-1.7B on a handful of
-AIME, RULER, and phase-switch items, end to end through generation,
+AIME, GPQA, RULER, and phase-switch items, end to end through generation,
 teacher-forced capture, and the trace bank. Run before any full-scale job.
 
 Scaled down from the full spec for tractability within one session (see
@@ -10,6 +10,7 @@ the full run would use.
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,7 @@ from sparsesel.capture.oracle_stats import (
     sink_mass,
     tokens_to_mass,
 )
-from sparsesel.data.loaders import load_aime
+from sparsesel.data.loaders import load_aime, load_gpqa_diamond
 from sparsesel.data.phase_switch import generate_phase_switch_item
 from sparsesel.data.ruler.generators import GENERATORS, score_ruler_item
 from sparsesel.models.loader import load_model_and_tokenizer
@@ -54,6 +55,16 @@ def _grade_aime(generated_text: str, gold_answer: str) -> bool:
         return bool(verify(gold, pred))
     except Exception:  # noqa: BLE001 -- grading failures should not crash the pilot
         return False
+
+
+def _grade_mc(generated_text: str, gold_letter: str) -> bool:
+    """First standalone A-D letter in the output vs. the gold letter.
+
+    A pilot-level spot check, not the real grader (no grader module
+    exists yet in Phase 0 -- `exact_match_mc` in configs/datasets.yaml
+    is scope documentation, see docs/decisions.md)."""
+    match = re.search(r"\b([A-D])\b", generated_text.strip())
+    return bool(match) and match.group(1) == gold_letter
 
 
 def _run_one_item(
@@ -151,6 +162,7 @@ def run_pilot(
     data_root: Path,
     model_hf_id: str = "Qwen/Qwen3-1.7B",
     num_aime: int = 5,
+    num_gpqa: int = 3,
     num_ruler: int = 5,
     num_phase_switch: int = 2,
     max_new_tokens: int = 512,
@@ -208,6 +220,40 @@ def run_pilot(
              "total_len": result["total_len"], "gen_time_s": result["gen_time_s"]}
         )  # fmt: skip
         print(f"  aime[{i}] correct={correct} len={result['total_len']}")
+
+    gpqa_items = load_gpqa_diamond("Idavidrein/gpqa", "83022cefff930aea54f654c0b282e74b9eeda5c6")[
+        :num_gpqa
+    ]
+    for i, item in enumerate(gpqa_items):
+        trace_id = f"gpqa_{i}"
+        result = _run_one_item(model, tokenizer, item["prompt"], max_new_tokens, layers_to_capture)
+        correct = _grade_mc(result["generated_text"], item["answer"])
+        record = write_trace(
+            data_root,
+            model=model_hf_id,
+            dataset="gpqa_pilot",
+            trace_id=trace_id,
+            tensors=result["tensors"],
+            meta={
+                "prompt_len": result["prompt_len"],
+                "total_len": result["total_len"],
+                "correct": correct,
+                "finish_reason": result["finish_reason"],
+                "generated_text": result["generated_text"][:2000],
+                "gold_answer": item["answer"],
+                "query_positions": result["query_positions"],
+            },
+        )
+        all_records.append(record)
+        df = pd.DataFrame(result["oracle_rows"])
+        df["trace_id"] = trace_id
+        df["dataset"] = "gpqa_pilot"
+        oracle_dfs.append(df)
+        summary_rows.append(
+            {"dataset": "gpqa_pilot", "trace_id": trace_id, "correct": correct,
+             "total_len": result["total_len"], "gen_time_s": result["gen_time_s"]}
+        )  # fmt: skip
+        print(f"  gpqa[{i}] correct={correct} len={result['total_len']}")
 
     for i in range(num_ruler):
         task_name = list(GENERATORS.keys())[i % len(GENERATORS)]

@@ -1,11 +1,12 @@
 {
-  "n_traces": 12,
+  "n_traces": 15,
   "accuracy_by_dataset": {
     "aime_pilot": 0.0,
+    "gpqa_pilot": 0.0,
     "phase_switch_pilot": 0.5,
-    "ruler_pilot": 0.6
+    "ruler_pilot": 0.8
   },
-  "total_len_mean": 1730.75,
+  "total_len_mean": 1511.3333333333333,
   "total_len_min": 577,
   "total_len_max": 2680
 }

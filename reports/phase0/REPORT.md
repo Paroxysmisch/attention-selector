@@ -31,9 +31,9 @@ figure/table from one command.
   0.0036–0.0043 across layers {0, 14, 27} (`tables/capture_consistency.json`).
 - Oracle-statistics and selector unit tests against brute-force
   references (including causal masking and GQA): **36/36 tests pass**.
-- A **pilot** trace bank: 12 traces (5 AIME, 5 RULER, 2 phase-switch),
-  Qwen3-1.7B, end to end through generation → capture → storage →
-  offline replay → first-look figures.
+- A **pilot** trace bank: 15 traces (5 AIME, 3 GPQA-Diamond, 5 RULER, 2
+  phase-switch), Qwen3-1.7B, end to end through generation → capture →
+  storage → offline replay → first-look figures.
 - GH200 profiling: bandwidth, decode-step breakdown (Qwen3-8B), dense-
   vs-sparse decode attention, selector primitives — all ran and produced
   numbers (§7).
@@ -41,34 +41,35 @@ figure/table from one command.
   sparsity vs. dense generation, Qwen3-1.7B, 5 AIME problems (§6.3).
 
 **Headline numbers (pilot scale; see caveats in §8).**
-- Oracle top-k at a 2% budget recovers **83.3%** of attention mass on
-  average (95% CI [82.9%, 83.6%], n=3006 (layer,head,position) samples);
-  Quest recovers 61.9%, sink+local 36.0%, random 6.0%
+- Oracle top-k at a 2% budget recovers **82.8%** of attention mass on
+  average (95% CI [82.4%, 83.1%], n=3603 (layer,head,position) samples);
+  Quest recovers 60.9%, sink+local 35.4%, random 5.9%
   (`tables/selectors_vs_position.json`).
 - GH200 achieved HBM read bandwidth: **3.27 TB/s**. Pinned and pageable
   H2D copy bandwidth were statistically indistinguishable (~346 GB/s
   both) — GH200's NVLink-C2C hardware address translation means
   pageable host memory is not the usual penalty case it is on PCIe
   systems (`tables/profiling_bandwidth.json`).
-- Query-mean drift from prompt to decode queries was ~10.8x the
-  prompt-query spread on average, with a participation ratio of ~19 out
+- Query-mean drift from prompt to decode queries was ~10.9x the
+  prompt-query spread on average, with a participation ratio of ~17 out
   of a 128-dimensional head space — i.e. drift is real and lives in a
   minority of directions, consistent with (not proof of) H1/H3
-  (`tables/drift_teaser.json`, n=36 (trace,layer) pairs — a teaser, not a
+  (`tables/drift_teaser.json`, n=45 (trace,layer) pairs — a teaser, not a
   test).
 
 **Blockers.**
 - Disk: this machine had **131 GB** free, not the ~250 GB assumed by the
   brief; the trace-bank storage budget was cut to **~48 GB** actual usage
   (estimate; see §4, §9).
-- `HF_TOKEN` was supplied mid-session and authenticates correctly
-  (fine-grained, `canReadGatedRepos: True`), but the account has not
-  been granted access to either gated asset specifically: **Llama-3.1-
-  8B-Instruct** returns HTTP 403 and **GPQA-Diamond** raises
-  `DatasetNotFoundError` even with the token attached. This needs a
-  separate per-repo access request on huggingface.co (see
-  `docs/decisions.md`) — not something a token alone resolves. Both
-  remain untested.
+- `HF_TOKEN` was supplied mid-session; access to both gated assets was
+  initially missing (403 / `DatasetNotFoundError` — see
+  `docs/decisions.md`) and was then granted on huggingface.co later the
+  same session. **GPQA-Diamond** is now loaded and wired into the pilot
+  (§6.4); **Llama-3.1-8B-Instruct**'s `config.json` now returns HTTP
+  200 and matches the architecture already recorded in
+  `configs/models.yaml`, but it was not run through generation/capture
+  this session (§9) — pulling the ~16GB of weights and validating
+  end-to-end on it is Phase 1 scope.
 - The full Qwen3-8B trace bank (§4.5 in the brief) was **not run** —
   only the Qwen3-1.7B pilot. Time/compute budget this session went to
   infrastructure correctness first, per the brief's own ordering.
@@ -174,7 +175,8 @@ sparsesel report build              # regenerate every figure/table
 | dataset | items | accuracy | mean total len (tok) | notes |
 |---|---|---|---|---|
 | aime_pilot | 5 | 0.0% | ~604 | `max_new_tokens=512` — far too short for real AIME reasoning (needs 2000+ tok); this is a known, documented limitation of the pilot's reduced generation budget, not a model/capture bug |
-| ruler_pilot | 5 | 60% | ~2479 | one item per native RULER task, 2048-token target context |
+| gpqa_pilot | 3 | 0.0% | ~634 | same 512-token cap: all 3 items hit `finish_reason="length"` mid-reasoning before stating a final A-D letter — grading (first standalone letter, see `_grade_mc`) correctly scores these as wrong rather than crashing; not a correctness signal about GPQA itself |
+| ruler_pilot | 5 | 80% | ~2479 | one item per native RULER task, 2048-token target context |
 | phase_switch_pilot | 2 | 50% | ~2677 | new synthetic, 2048-token target context |
 
 (`tables/trace_bank_summary.json`; generation settings: temperature 0.6,
@@ -192,7 +194,7 @@ was not executed this session.
 | AIME 2024 | `math-ai/aime24` | `83a7f387baaa524a8bda0022eac0541582297103` | no |
 | AIME 2025 | `math-ai/aime25` | `563bb8404243c5f09de6ec262f2db674fe5bce9b` | no |
 | MATH-500 | `HuggingFaceH4/MATH-500` | `6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be` | no |
-| GPQA-Diamond | `Idavidrein/gpqa` | `83022cefff930aea54f654c0b282e74b9eeda5c6` | **yes — blocked, no HF_TOKEN** |
+| GPQA-Diamond | `Idavidrein/gpqa` | `83022cefff930aea54f654c0b282e74b9eeda5c6` | yes — access granted, loaded (198 items) |
 | LongBench (zh/code subsets) | `zai-org/LongBench` | `5e628be450b7e67fb7ae6e201bd6d8f7056f7672` | no (not yet loaded end-to-end) |
 
 RULER: generated natively, not loaded from a static dataset — see
@@ -216,6 +218,14 @@ dataset exists at the needed context lengths).
   metric, not of the capture — the test suite uses a combined
   atol+rtol·|value| tolerance instead and passes with >99% of entries
   within tolerance.)
+- **Capture consistency, second model family** (one-off script, not a
+  CI test — see §9): the same recompute-vs.-model-output check was run
+  against **Llama-3.1-8B-Instruct** (32 layers, 32 q / 8 kv heads,
+  head_dim 128 — confirmed live against `config.json`) once gated
+  access was granted. Max relative error at layers {0, 16, 31}: 0.0024,
+  0.0020, 0.0020 — all well within tolerance. This is the first
+  confirmation that `AttentionCapture` generalizes beyond the Qwen3
+  family it was built and unit-tested against.
 - **Teacher-forced logprob match**: all 10 tested greedy-generated tokens
   matched teacher-forced logprobs within 0.05 nats.
 - **Unit tests**: 36/36 passing — oracle statistics (tokens-to-mass,
@@ -318,11 +328,13 @@ implemented and run. This is recorded as a gap, not fabricated.
 All figures: `reports/phase0/figures/*.{png,pdf}`. Tables:
 `reports/phase0/tables/*.json`.
 
-1. **Trace-bank summary** (`trace_bank_summary.png`, n=12 traces). AIME
-   accuracy was 0% — expected and uninformative given the 512-token
-   generation cap, far short of what AIME reasoning needs; RULER and
-   phase-switch accuracy (60%, 50%) are more meaningful at this short
-   scale. Caveat: n is far too small to draw dataset-level conclusions.
+1. **Trace-bank summary** (`trace_bank_summary.png`, n=15 traces). AIME
+   and GPQA both scored 0% — expected and uninformative given the
+   512-token generation cap, far short of what either task's reasoning
+   needs (GPQA items hit the same cap mid-derivation, before stating a
+   final letter — see §4); RULER and phase-switch accuracy (80%, 50%)
+   are more meaningful at this short scale. Caveat: n is far too small
+   to draw dataset-level conclusions.
 2. **Capture-consistency distribution**: see §5 — reported as per-layer
    point statistics rather than a distribution plot, since only 3 layers
    were sampled in this pass; a histogram over many more samples is a
@@ -333,15 +345,17 @@ All figures: `reports/phase0/figures/*.{png,pdf}`. Tables:
    tokens-to-99%-mass dropped from 217 to 145 over the same layers.
    Later layers concentrate attention mass far more sharply — consistent
    with prior literature that late layers are where most sparsity
-   headroom exists, though this is 3 layers and 12 short traces, not a
+   headroom exists, though this is 3 layers and 15 short traces, not a
    claim about Qwen3-8B or long contexts.
 4. **Locality** (`locality_vs_position.png`): mass on prompt vs.
-   generated tokens varied substantially by dataset — AIME decode
-   queries put 59.4% of mass on generated tokens (vs. 40.6% prompt),
-   while RULER and phase-switch (which plant a fact early and ask for it
-   late) put 64% mass on the prompt. This is a sensible fingerprint of
+   generated tokens varied substantially by dataset — both open-ended
+   reasoning tasks put most mass on generated tokens (AIME 58.8% /
+   GPQA 58.8%, essentially identical — both are "derive the answer
+   step by step" tasks with little to re-read in the prompt), while
+   RULER and phase-switch (which plant a fact early and ask for it
+   late) put ~64% mass on the prompt. This is a sensible fingerprint of
    each task's structure, not a general claim.
-5. **Selectors vs. position** (`selectors_vs_position.png`, n=3006 per
+5. **Selectors vs. position** (`selectors_vs_position.png`, n=3603 per
    selector). Oracle top-k ≫ Quest ≫ sink+local ≫ random in mass recall
    at a 2% budget, holding roughly flat across decode position in this
    short-context pilot (prompt+gen ≤ ~2700 tokens) — the expected
@@ -354,11 +368,11 @@ All figures: `reports/phase0/figures/*.{png,pdf}`. Tables:
    wasn't implemented this session — recorded as a concrete Phase 1 gap
    (fix: thread the tokenizer's offset mapping through
    `generate/pilot.py`).
-7. **Drift teaser** (`drift_teaser.png`, n=36 (trace,layer) pairs). Mean
-   query-mean drift was ~10.8x the prompt-query spread, with mean
-   participation ratio ~19 (out of head_dim=128) — drift is large and
+7. **Drift teaser** (`drift_teaser.png`, n=45 (trace,layer) pairs). Mean
+   query-mean drift was ~10.9x the prompt-query spread, with mean
+   participation ratio ~17 (out of head_dim=128) — drift is large and
    concentrated in a minority of directions. This is directly relevant
-   to H1 (drift exists) and H3 (low-rank), but n=36 pairs from 3 layers
+   to H1 (drift exists) and H3 (low-rank), but n=45 pairs from 3 layers
    of one small model on short sequences is a teaser, not evidence for
    either hypothesis at the scale the full study needs.
 
@@ -379,9 +393,13 @@ entries. Summary:
   (`xAlg-ai` → `skylight-org/sparse-attention-hub` → renamed
   `skylight-org/skylight-research`); license is MIT (corrected from an
   initial Apache-2.0 misreading of the GitHub API).
-- `HF_TOKEN` was supplied mid-session and authenticates with the right
-  scope, but the account lacks a granted access request on either
-  gated repo; Llama-3.1-8B-Instruct and GPQA-Diamond remain untested.
+- `HF_TOKEN` was supplied mid-session; gated access to both
+  Llama-3.1-8B-Instruct and GPQA-Diamond was initially missing (403 /
+  `DatasetNotFoundError`) and granted later the same session once the
+  user requested it on huggingface.co. GPQA-Diamond is now loaded and
+  in the pilot trace bank; Llama-3.1-8B-Instruct's capture correctness
+  was validated (§5) but it has not been run through the pilot or any
+  dataset end to end.
 - Storage estimate came in 3.3x over budget at the brief's own first
   fallback (6 sampled layers); cut to 4 layers + reduced RULER (10@32K/
   8@64K, from 30/30) + reduced phase-switch (8, from 20) to land at
@@ -389,12 +407,10 @@ entries. Summary:
 
 ## 10. Recommendations for Phase 1
 
-1. **Request gated access** on huggingface.co for
-   `meta-llama/Llama-3.1-8B-Instruct` and `Idavidrein/gpqa` — a valid,
-   correctly-scoped `HF_TOKEN` was supplied this session but the
-   account still needs to accept each repo's own access form (§9); once
-   granted, these unblock HashAttention validation (released weights
-   target exactly this model) and one of the six planned datasets.
+1. **Run Llama-3.1-8B-Instruct through the pilot** (generation, capture,
+   trace bank) now that gated access is granted and `AttentionCapture`
+   correctness is confirmed on it (§5) — this unblocks HashAttention
+   validation, since its released weights target exactly this model.
 2. **Run the full (scoped) Qwen3-8B trace bank** using
    `configs/capture.yaml` (48 GB estimate) — the single largest concrete
    gap versus the brief. Budget this as its own session; a rough

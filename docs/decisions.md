@@ -207,4 +207,56 @@ visit:
 - https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct
 - https://huggingface.co/datasets/Idavidrein/gpqa
 
+**Update, same day:** user requested/was granted access on both pages.
+Re-checked with the token: GPQA-Diamond loads (198 items,
+`load_gpqa_diamond` now builds a real A-D multiple-choice prompt + gold
+letter, previously missing); Llama-3.1-8B-Instruct `config.json` returns
+HTTP 200 and matches the architecture values already in
+`configs/models.yaml` (32 q heads / 8 kv heads / head_dim 128, main @
+`0e9e39f249a16976918f6564b8830bc894c89659`). Both unblocked.
+
 and request/accept access on each page. Both remain blocked for Phase 0.
+
+## 2026-11-26 — `.gitignore` bug: `data/` silently excluded `src/sparsesel/data/`
+
+While continuing GPQA/Llama work, found that the `.gitignore` entry
+`data/` (meant for the top-level generated-data directory, correctly
+excluded from version control) is unanchored, so gitignore matched
+*any* directory named `data` anywhere in the tree -- including
+`src/sparsesel/data/`, the actual dataset-loading source package.
+
+Consequence: `src/sparsesel/data/__init__.py`, `loaders.py`,
+`multiturn.py`, `phase_switch.py`, `ruler/__init__.py`, and
+`ruler/generators.py` were **never committed to git this entire
+session**, despite commit messages claiming otherwise (e.g. "feat:
+dataset registry ... + loaders", "feat: native RULER task
+generators", "feat: phase-switch and multi-turn synthetic datasets").
+A fresh clone of the repo at any of those commits would be missing
+these files and every test/script that imports from `sparsesel.data`
+would fail with `ModuleNotFoundError`.
+
+**Compounding effect**: `ruff` respects `.gitignore` by default (no
+`--no-respect-gitignore` flag was passed), so this whole package was
+also silently never linted or format-checked all session, despite
+`ruff check .` reporting "All checks passed!" every time. Once the
+gitignore was fixed, real issues surfaced: 5 `E501` line-too-long
+violations (`multiturn.py`, `ruler/generators.py`) and one genuinely
+dead local variable (`generators.py::_pad_to_token_count`). `pyright`
+does *not* respect gitignore by default, so it did type-check this
+code correctly throughout -- it just wasn't committed.
+
+**Fix**: changed `data/` to `/data/` in `.gitignore` (anchored to repo
+root only). Verified via `git check-ignore -v` that `src/sparsesel/data/`
+is no longer matched while `data/` (top-level) still is, and that no
+other tracked-looking path is affected. Fixed the 6 lint findings,
+reformatted, reran the full suite (36/36 pass), and committed all 6
+previously-untracked files plus the gitignore fix in the same commit
+as the session's other work, so the history is self-consistent from
+here on.
+
+**Lesson for future sessions**: after writing a `.gitignore` rule for
+a top-level directory, check it isn't shadowing a same-named directory
+elsewhere in the tree (`git check-ignore -v <path>` on a few source
+files is a cheap sanity check) -- and don't trust a clean `ruff check`
+as proof that gitignored-but-intended-to-be-tracked files were ever
+inspected.

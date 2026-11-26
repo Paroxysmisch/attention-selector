@@ -1,17 +1,22 @@
 [
   {
     "dataset": "aime_pilot",
-    "prompt_mass": 0.4058731290942183,
-    "gen_mass": 0.5941268711217634
+    "prompt_mass": 0.4123480833004969,
+    "gen_mass": 0.5876519169113363
+  },
+  {
+    "dataset": "gpqa_pilot",
+    "prompt_mass": 0.41226566941047077,
+    "gen_mass": 0.5877343293788689
   },
   {
     "dataset": "phase_switch_pilot",
-    "prompt_mass": 0.6567772922030756,
-    "gen_mass": 0.3432227044121442
+    "prompt_mass": 0.6307978133174293,
+    "gen_mass": 0.3692021842451877
   },
   {
     "dataset": "ruler_pilot",
-    "prompt_mass": 0.6437928795626844,
-    "gen_mass": 0.35620711920544157
+    "prompt_mass": 0.6413900747840949,
+    "gen_mass": 0.3586099232268444
   }
 ]
