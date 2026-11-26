@@ -1,0 +1,64 @@
+"""sparsesel CLI (typer). `uv run sparsesel --help` for subcommands."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import typer
+
+from sparsesel.paths import REPO_ROOT
+
+app = typer.Typer(no_args_is_help=True, add_completion=False)
+
+
+@app.command()
+def env() -> None:
+    """Write a hardware/software environment report to docs/environment.md."""
+    from sparsesel.env import write_environment_doc
+
+    out_path = write_environment_doc(REPO_ROOT)
+    typer.echo(f"Wrote environment report to {out_path}")
+
+
+@app.command("smoke-test")
+def smoke_test() -> None:
+    """GPU smoke test: bf16 matmul + SDPA attention call."""
+    from sparsesel.gpu_smoke import run_smoke_test
+
+    run_smoke_test()
+
+
+DEFAULT_CAPTURE_CONFIG = Path("configs/capture.yaml")
+
+store_app = typer.Typer(no_args_is_help=True, add_completion=False)
+app.add_typer(store_app, name="store")
+
+
+@store_app.command("estimate")
+def store_estimate(
+    config: Path = typer.Option(DEFAULT_CAPTURE_CONFIG, help="Path to capture config YAML"),
+) -> None:
+    """Estimate trace-bank storage before running a full capture job."""
+    from sparsesel.store.estimator import run_estimate_cli
+
+    run_estimate_cli(config)
+
+
+report_app = typer.Typer(no_args_is_help=True, add_completion=False)
+app.add_typer(report_app, name="report")
+
+
+@report_app.command("build")
+def report_build() -> None:
+    """Regenerate every Phase 0 figure and table from stored results."""
+    from sparsesel.analysis.build import build_all
+
+    build_all()
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()

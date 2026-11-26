@@ -1,0 +1,74 @@
+[project]
+name = "sparsesel"
+version = "0.1.0"
+description = "Decode-time sparse-attention selector research codebase (Phase 0: foundations)"
+readme = "README.md"
+authors = [
+    { name = "Yash Shah", email = "yashshah00@outlook.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "torch==2.10.0",
+    "transformers>=4.46,<4.56",
+    "accelerate>=1.0",
+    "numpy>=1.26,<2.1",
+    "pandas>=2.2",
+    "pyarrow>=17.0",
+    "zarr>=2.18,<3.0",
+    "typer>=0.12",
+    "pydantic>=2.8",
+    "pyyaml>=6.0",
+    "matplotlib>=3.9",
+    "scipy>=1.13",
+    "tqdm>=4.66",
+    "datasets>=3.0",
+    "huggingface-hub>=0.25",
+    "safetensors>=0.4",
+]
+
+[project.scripts]
+sparsesel = "sparsesel.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.10.0,<0.11.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.7",
+    "pyright>=1.1.380",
+    "pre-commit>=3.8",
+]
+gen = [
+    # vLLM kept isolated; see docs/decisions.md for aarch64/GH200 build status.
+    "math-verify>=0.5",
+]
+profile = [
+    "triton>=3.0; platform_machine == 'aarch64'",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+# B008: typer's Option()/Argument() in a default is the documented usage pattern.
+ignore = ["B008"]
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "basic"
+pythonVersion = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
