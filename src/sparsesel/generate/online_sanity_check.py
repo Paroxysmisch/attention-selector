@@ -53,6 +53,7 @@ def _make_oracle_topk_attention_fn(budget_frac: float):
 
             mask = torch.full_like(scores, float("-inf"))
             mask.scatter_(-1, topk_idx, 0.0)
+            mask = mask.to(query.dtype)
             combined_mask = mask if attention_mask is None else attention_mask + mask
             return sdpa_attention_forward(
                 module,
