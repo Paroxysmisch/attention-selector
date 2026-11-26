@@ -65,6 +65,22 @@ def profile_all() -> None:
     run_all_main()
 
 
+@app.command("sanity-check")
+def online_sanity_check_cmd() -> None:
+    """Online sanity check (§4.6): oracle top-k @2% budget via simulated
+    sparsity vs. dense, on 5 AIME problems with Qwen3-1.7B."""
+    import json
+
+    from sparsesel.generate.online_sanity_check import run_online_sanity_check
+    from sparsesel.paths import reports_root
+
+    result = run_online_sanity_check()
+    out_path = reports_root() / "tables" / "online_sanity_check.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(result, indent=2))
+    typer.echo(json.dumps(result["summary"], indent=2))
+
+
 @app.command("pilot")
 def run_pilot_cmd() -> None:
     """Run the Phase 0 pilot: Qwen3-1.7B on a few AIME/RULER/phase-switch
