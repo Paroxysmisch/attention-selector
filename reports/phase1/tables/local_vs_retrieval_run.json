@@ -1,0 +1,21 @@
+{
+  "git_sha": "b525b4a4bb1b76973f1d456212e1b929d3d41bb5",
+  "config": {
+    "source_concentration_run_dir": "data/phase1_runs/concentration"
+  },
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "transformers": "4.55.4",
+    "pandas": "2.3.3",
+    "numpy": "2.0.2"
+  },
+  "hardware": {
+    "cuda_available": true,
+    "gpu_name": "NVIDIA GH200 480GB",
+    "gpu_total_mem_gib": 95.0
+  },
+  "timings_s": {
+    "load_and_aggregate": 4.42437870008871
+  },
+  "wall_clock_unix": 1795791828.0974238
+}
