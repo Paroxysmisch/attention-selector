@@ -1,0 +1,37 @@
+# Test 1.8 (layer sensitivity) run config (§5.1.8 /
+# docs/PLAN_phase1.md §2 step 7).
+#
+# "10 reasoning + 5 retrieval traces" per the plan's step-7 sizing:
+# aime+gpqa stand in for reasoning, ruler for retrieval (needle-in-
+# haystack); phase_switch is left out here, unlike 1.1/1.2a/1.6, to
+# keep the reasoning-vs-retrieval split the plan asks for clean.
+#
+# budget=1024 for the per-layer ablation: picked from test 1.2a's own
+# sweep (§5.1.2a) as a point past the sink+local floor (128+128=256,
+# so extra_budget=768 of real top-k selection happens, unlike
+# budget<=256 which degenerates to the floor) but still short of
+# saturation (1.2a's median KL at 1024 was ~1.2x the 2048 value, not
+# yet flat) -- a budget at the floor or at saturation would wash out
+# cross-layer differences before this test ever gets to look at them.
+# decode_stride is coarser than 1.2a's (128 vs 64): the per-layer
+# sweep costs one extra forward per *layer* (36, not 1.2a's 7 budgets),
+# so a finer stride would multiply an already-larger per-trace cost.
+model_hf_id: Qwen/Qwen3-8B
+max_new_tokens: 3072
+decode_stride: 128
+num_sink: 128
+num_local: 128
+budget: 1024
+
+datasets:
+  aime:
+    hf_id: math-ai/aime24
+    revision: 83a7f387baaa524a8bda0022eac0541582297103
+    num_items: 5
+  gpqa:
+    hf_id: Idavidrein/gpqa
+    revision: 83022cefff930aea54f654c0b282e74b9eeda5c6
+    num_items: 5
+  ruler:
+    num_items: 5
+    target_tokens: 3072

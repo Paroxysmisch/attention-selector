@@ -182,6 +182,32 @@ def p1_drift_cmd(
     )
 
 
+@p1_app.command("layer-sensitivity")
+def p1_layer_sensitivity_cmd(
+    config: Path = typer.Option(Path("configs/phase1/layer_sensitivity.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/layer_sensitivity")),
+) -> None:
+    """Test 1.8 (§5.1.8): layer sensitivity -- per-layer ablation KL
+    (sparsify only layer L) plus a single gradient-norm backward pass
+    per trace, to see where sensitivity peaks across layers. Resumable:
+    rerunning skips already-completed traces."""
+    import json
+
+    from sparsesel.analysis.phase1.layer_sensitivity import run_layer_sensitivity_job
+
+    agg = run_layer_sensitivity_job(config, run_dir)
+    typer.echo(
+        json.dumps(
+            {
+                "n_traces": agg.get("n_traces"),
+                "argmax_layer": agg.get("argmax_layer"),
+                "mean_by_region": agg.get("mean_by_region"),
+            },
+            indent=2,
+        )
+    )
+
+
 def main() -> None:
     app()
 
