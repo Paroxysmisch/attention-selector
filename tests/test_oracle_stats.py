@@ -13,6 +13,7 @@ from sparsesel.capture.oracle_stats import (
     prompt_vs_generated_mass,
     sink_mass,
     tokens_to_mass,
+    tokens_to_mass_extra,
 )
 
 torch.manual_seed(0)
@@ -129,3 +130,57 @@ def test_prompt_vs_generated_mass_partitions_correctly():
     assert torch.allclose(prompt_mass, torch.tensor([[[0.3]]]))
     assert torch.allclose(gen_mass, torch.tensor([[[0.7]]]))
     assert torch.allclose(prompt_mass + gen_mass, torch.tensor([[[1.0]]]))
+
+
+def _brute_force_tokens_to_mass_extra(weights, query_positions, thresholds, num_sink, num_local):
+    batch, num_heads, num_q, kv_len = weights.shape
+    out = {p: torch.zeros(batch, num_heads, num_q, dtype=torch.long) for p in thresholds}
+    for b in range(batch):
+        for h in range(num_heads):
+            for qi in range(num_q):
+                pos = int(query_positions[qi].item())
+                fixed = set(range(min(num_sink, kv_len))) | set(
+                    range(max(0, pos - num_local + 1), pos + 1)
+                )
+                fixed = {s for s in fixed if s < kv_len}
+                fixed_mass = sum(weights[b, h, qi, s].item() for s in fixed)
+                extra = sorted(
+                    (weights[b, h, qi, s].item() for s in range(kv_len) if s not in fixed),
+                    reverse=True,
+                )
+                for p in thresholds:
+                    if fixed_mass >= p:
+                        out[p][b, h, qi] = 0
+                        continue
+                    cum = fixed_mass
+                    count = 0
+                    for w in extra:
+                        cum += w
+                        count += 1
+                        if cum >= p:
+                            break
+                    out[p][b, h, qi] = count
+    return out
+
+
+def test_tokens_to_mass_extra_matches_brute_force():
+    torch.manual_seed(5)
+    batch, num_heads, num_q, kv_len = 1, 2, 3, 12
+    weights = torch.rand(batch, num_heads, num_q, kv_len)
+    weights = weights / weights.sum(dim=-1, keepdim=True)
+    query_positions = torch.tensor([5, 8, 11])
+    thresholds = [0.5, 0.9]
+
+    got = tokens_to_mass_extra(weights, query_positions, thresholds, num_sink=2, num_local=3)
+    expected = _brute_force_tokens_to_mass_extra(weights, query_positions, thresholds, 2, 3)
+    for p in thresholds:
+        assert torch.equal(got[p], expected[p])
+
+
+def test_tokens_to_mass_extra_zero_when_sink_local_already_sufficient():
+    weights = torch.zeros(1, 1, 1, 10)
+    weights[0, 0, 0] = torch.tensor([0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5])
+    query_positions = torch.tensor([9])
+    # sink=1 (token 0) + local=1 (token 9) already capture 1.0 of the mass
+    got = tokens_to_mass_extra(weights, query_positions, [0.9], num_sink=1, num_local=1)
+    assert got[0.9].item() == 0

@@ -77,6 +77,49 @@ def tokens_to_mass(weights: Tensor, thresholds: list[float]) -> dict[float, Tens
     return out
 
 
+def tokens_to_mass_extra(
+    weights: Tensor,
+    query_positions: Tensor,
+    thresholds: list[float],
+    num_sink: int = 128,
+    num_local: int = 128,
+) -> dict[float, Tensor]:
+    """k_p^+(n) (Phase 1 §5.1.1): additional tokens *beyond* a fixed
+    sink(first `num_sink`) + local(last `num_local`) set needed to reach
+    mass p, i.e. what a selector actually has to find after the fixed set
+    is already free. 0 if sink+local alone already reaches p.
+
+    weights: (batch, num_heads, num_queries, kv_len).
+    query_positions: (num_queries,) absolute position of each query, used
+       to define the local window (causal: key <= query).
+    Returns {p: tensor of shape weights.shape[:-1]}.
+    """
+    kv_len = weights.shape[-1]
+    device = weights.device
+    key_idx = torch.arange(kv_len, device=device).view(1, -1)
+    pos = query_positions.view(-1, 1)
+    sink_mask = key_idx < num_sink
+    local_mask = (key_idx <= pos) & (key_idx > pos - num_local)
+    fixed_mask = (sink_mask | local_mask).view(1, 1, -1, kv_len)
+
+    fixed_captured = weights.masked_fill(~fixed_mask, 0.0).sum(dim=-1)
+    extra_weights = weights.masked_fill(fixed_mask, 0.0)
+    sorted_extra, _ = torch.sort(extra_weights, dim=-1, descending=True)
+    cum_extra = torch.cumsum(sorted_extra, dim=-1)
+    total_cum = fixed_captured.unsqueeze(-1) + cum_extra
+
+    out: dict[float, Tensor] = {}
+    for p in thresholds:
+        reached = total_cum >= p
+        idx = torch.argmax(reached.int(), dim=-1) + 1
+        never_reached = ~reached.any(dim=-1)
+        idx = torch.where(never_reached, torch.full_like(idx, kv_len), idx)
+        already = fixed_captured >= p
+        idx = torch.where(already, torch.zeros_like(idx), idx)
+        out[p] = idx
+    return out
+
+
 def entropy(weights: Tensor, eps: float = 1e-12) -> Tensor:
     """Shannon entropy (nats) of the attention distribution, last axis."""
     safe_w = weights.clamp_min(eps)
