@@ -138,6 +138,33 @@ def p1_local_vs_retrieval_cmd(
     )
 
 
+@p1_app.command("drift")
+def p1_drift_cmd(
+    config: Path = typer.Option(Path("configs/phase1/concentration.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/drift")),
+    layers: str = typer.Option("0,18,35", help="Comma-separated layer indices to capture"),
+) -> None:
+    """Test 1.6 (§5.1.6): drift anatomy -- runs its own teacher-forced
+    forward (real query trajectories needed; the online pass only keeps
+    scalars). Resumable: rerunning skips already-completed traces."""
+    import json
+
+    from sparsesel.analysis.phase1.drift_job import run_drift_job
+
+    layer_set = {int(x) for x in layers.split(",")}
+    agg = run_drift_job(config, run_dir, layers=layer_set)
+    typer.echo(
+        json.dumps(
+            {
+                "n_traces": agg["n_traces"],
+                "grows_with_position": agg.get("grows_with_position"),
+                "top4_explains_ge_70pct": agg.get("top4_explains_ge_70pct"),
+            },
+            indent=2,
+        )
+    )
+
+
 def main() -> None:
     app()
 
