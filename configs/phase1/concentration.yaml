@@ -1,0 +1,33 @@
+# Test 1.1 (concentration) run config (§5.1.1 / docs/PLAN_phase1.md §2 step 3).
+#
+# Scope note (see docs/PLAN_phase1.md §0.3): max_new_tokens here is far
+# below the brief's full 32K-context vision. Running every dataset to a
+# full 32K-token completion on Qwen3-8B, for enough items to get a
+# useful cluster-bootstrap sample, would cost far more than the ~2.5h
+# budgeted for this step. This config targets a few-thousand-token
+# regime (long enough to see decode-position trends past the first
+# couple of bins, short of the brief's ideal) as a first pass; extending
+# individual datasets to longer contexts is explicit future work, not
+# silently assumed to have happened.
+model_hf_id: Qwen/Qwen3-8B
+max_new_tokens: 3072
+decode_stride: 8
+prompt_stride: 64
+num_sink: 128
+num_local: 128
+
+datasets:
+  aime:
+    hf_id: math-ai/aime24
+    revision: 83a7f387baaa524a8bda0022eac0541582297103
+    num_items: 5
+  gpqa:
+    hf_id: Idavidrein/gpqa
+    revision: 83022cefff930aea54f654c0b282e74b9eeda5c6
+    num_items: 5
+  ruler:
+    num_items: 6 # one per registered generator
+    target_tokens: 3072
+  phase_switch:
+    num_items: 4
+    target_tokens: 3072

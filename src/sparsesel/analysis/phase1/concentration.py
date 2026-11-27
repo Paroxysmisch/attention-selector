@@ -9,14 +9,18 @@ dense-head table.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import torch
+import yaml
 
 from sparsesel.analysis.phase1.online_pass import OnlinePass, OnlinePassConfig
+from sparsesel.analysis.phase1.run_meta import RunTimer, write_run_json
 
 # Log-scale decode-position bins (§3 of the brief): [0,512), [512,1K), ...
 POSITION_BIN_EDGES = [0, 512, 1024, 2048, 4096, 8192, 16384, 32768]
@@ -186,3 +190,111 @@ def aggregate_concentration(
         "frac_heads_with_ratio_gt_4": frac_variable,
         "dense_heads": dense_heads.to_dict(orient="records"),
     }
+
+
+def _build_items(config: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Returns [(trace_id, dataset, prompt), ...] from the yaml config,
+    reusing Phase 0's dataset loaders and generators."""
+    from transformers import AutoTokenizer
+
+    from sparsesel.data.loaders import load_aime, load_gpqa_diamond
+    from sparsesel.data.phase_switch import generate_phase_switch_item
+    from sparsesel.data.ruler.generators import GENERATORS
+
+    items: list[tuple[str, str, str]] = []
+    ds = config["datasets"]
+
+    if "aime" in ds:
+        aime_cfg = ds["aime"]
+        aime_items = load_aime(aime_cfg["hf_id"], aime_cfg["revision"])[: aime_cfg["num_items"]]
+        for i, item in enumerate(aime_items):
+            items.append((f"aime_{i}", "aime", item["prompt"]))
+
+    if "gpqa" in ds:
+        gpqa_cfg = ds["gpqa"]
+        gpqa_items = load_gpqa_diamond(gpqa_cfg["hf_id"], gpqa_cfg["revision"])[
+            : gpqa_cfg["num_items"]
+        ]
+        for i, item in enumerate(gpqa_items):
+            items.append((f"gpqa_{i}", "gpqa", item["prompt"]))
+
+    if "ruler" in ds:
+        ruler_cfg = ds["ruler"]
+        tokenizer = AutoTokenizer.from_pretrained(config["model_hf_id"])
+        task_names = list(GENERATORS.keys())
+        for i in range(ruler_cfg["num_items"]):
+            task_name = task_names[i % len(task_names)]
+            gen_item = GENERATORS[task_name](tokenizer, ruler_cfg["target_tokens"], i)
+            items.append((f"ruler_{task_name}_{i}", "ruler", gen_item.prompt))
+
+    if "phase_switch" in ds:
+        ps_cfg = ds["phase_switch"]
+        tokenizer = AutoTokenizer.from_pretrained(config["model_hf_id"])
+        for i in range(ps_cfg["num_items"]):
+            gen_item = generate_phase_switch_item(tokenizer, ps_cfg["target_tokens"], seed=i)
+            items.append((f"phase_switch_{i}", "phase_switch", gen_item.prompt))
+
+    return items
+
+
+def run_concentration_job(config_path: Path, run_dir: Path) -> dict[str, Any]:
+    """Resumable job: generates each configured item (if not already
+    done), runs the online pass over it, and writes the per-trace raw
+    rows + a final aggregate. Safe to interrupt and rerun -- completed
+    traces are skipped via `completed.json` in `run_dir`."""
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    config = yaml.safe_load(config_path.read_text())
+    run_dir.mkdir(parents=True, exist_ok=True)
+    raw_dir = run_dir / "raw"
+    raw_dir.mkdir(exist_ok=True)
+    completed_path = run_dir / "completed.json"
+    completed: dict[str, str] = (
+        json.loads(completed_path.read_text()) if completed_path.exists() else {}
+    )
+
+    timer = RunTimer()
+    with timer.stage("load_model"):
+        tokenizer = AutoTokenizer.from_pretrained(config["model_hf_id"])
+        model = AutoModelForCausalLM.from_pretrained(
+            config["model_hf_id"], torch_dtype=torch.bfloat16, attn_implementation="sdpa"
+        ).to("cuda")  # type: ignore[assignment]
+        model.eval()
+
+    with timer.stage("build_items"):
+        items = _build_items(config)
+
+    with timer.stage("generate_and_analyze"):
+        for trace_id, dataset, prompt in items:
+            if trace_id in completed:
+                continue
+            trace = generate_trace(
+                model,
+                tokenizer,
+                prompt,
+                trace_id=trace_id,
+                dataset=dataset,
+                max_new_tokens=config["max_new_tokens"],
+            )
+            df = analyze_trace(
+                model,
+                trace,
+                decode_stride=config["decode_stride"],
+                prompt_stride=config["prompt_stride"],
+                layers=None,
+            )
+            df.to_parquet(raw_dir / f"{trace_id}.parquet")
+            completed[trace_id] = dataset
+            completed_path.write_text(json.dumps(completed, indent=2))
+            print(f"  [{trace_id}] done ({dataset}), total_len={trace.total_len}", flush=True)
+
+    with timer.stage("aggregate"):
+        all_dfs = [pd.read_parquet(p) for p in sorted(raw_dir.glob("*.parquet"))]
+        full = pd.concat(all_dfs, ignore_index=True)
+        agg = aggregate_concentration(
+            full, num_sink=config["num_sink"], num_local=config["num_local"]
+        )
+        (run_dir / "aggregate.json").write_text(json.dumps(agg, indent=2, default=str))
+
+    write_run_json(run_dir, config, timer)
+    return agg

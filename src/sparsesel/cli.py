@@ -95,6 +95,25 @@ def run_pilot_cmd() -> None:
     typer.echo(json.dumps({k: v for k, v in result.items() if k != "summary_rows"}, indent=2))
 
 
+p1_app = typer.Typer(no_args_is_help=True, add_completion=False)
+app.add_typer(p1_app, name="p1")
+
+
+@p1_app.command("concentration")
+def p1_concentration_cmd(
+    config: Path = typer.Option(Path("configs/phase1/concentration.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/concentration")),
+) -> None:
+    """Test 1.1 (§5.1.1): concentration -- how sparse is attention, and
+    how variable? Resumable: rerunning skips already-completed traces."""
+    import json
+
+    from sparsesel.analysis.phase1.concentration import run_concentration_job
+
+    agg = run_concentration_job(config, run_dir)
+    typer.echo(json.dumps({"n_traces": agg["n_traces"], "n_rows": agg["n_rows"]}, indent=2))
+
+
 def main() -> None:
     app()
 

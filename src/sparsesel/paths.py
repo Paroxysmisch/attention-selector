@@ -23,3 +23,7 @@ def configs_root() -> Path:
 
 def reports_root() -> Path:
     return REPO_ROOT / "reports" / "phase0"
+
+
+def phase1_reports_root() -> Path:
+    return REPO_ROOT / "reports" / "phase1"
