@@ -227,3 +227,119 @@ a first pass at test 1.1, not the final word on it.
   (`data/phase1_runs/oracle_sufficiency/`) to launch automatically once
   the drift_v2 rerun's GPU use ends (single-GPU constraint, §0.3 of
   docs/PLAN_phase1.md) rather than run both concurrently.
+
+- **Test 1.2a job finished** (after one infra hiccup: the job was
+  silently killed at 18/20 traces when the launching shell's session
+  ended -- not a crash, no error in its log, just an absent process --
+  caught by checking `ps` against the log's last line rather than
+  trusting the log alone; `sparsesel p1 oracle-sufficiency` is
+  resumable by design, so relaunching with `nohup ... & disown` picked
+  up the remaining 2 `phase_switch` traces and finished cleanly).
+  20 traces, 935 sampled (trace,position) rows per budget/rule, 6,545
+  total rows (`reports/phase1/tables/oracle_sufficiency.json`). Against P1.2a
+  (docs/PLAN_phase1.md §1):
+  - "per-step KL falls steeply between B=512 and B=2048": **not
+    supported as stated -- the steep part of the curve is earlier**.
+    Median KL: B=128/256 both 3.21e-4 (identical, see caveat below),
+    B=512 4.97e-7 (a ~647x drop from 256, not 512), B=1024 1.03e-7,
+    B=2048 8.28e-8, B=4096 8.51e-8 (ticks back up -- noise at this
+    point, the curve has flattened). The 512-to-2048 drop itself is
+    only ~6.0x (`steep_drop_512_to_2048.ratio_512_over_2048`), on
+    already-tiny KL values -- real but not "steep" relative to the
+    650x drop that happens one step earlier. The qualitative shape
+    (diminishing returns, saturating well before 4096) matches the
+    brief's broader intent; the specific B=512-to-2048 window named in
+    the prediction is not where the cliff is.
+  - "top-p at 0.99 matches top-k at a lower average budget": **not
+    supported**. top-p@0.99's median KL (8.63e-8) is matched by top-k
+    at B=2048 (8.28e-8, equal or better) while top-p's own mean actual
+    set size (2550.5) is *larger* than top-k@2048's (2524.0) --
+    `topp_vs_topk_matching_budget.topp_beats_topk_at_lower_avg_budget:
+    false`. Top-p buys no efficiency advantage over top-k here.
+  - Caveat on "actual set size": `granularity="per_kv_head"` (realistic
+    setting, matching §4.1's module docstring -- bytes are read per KV
+    head) means each of Qwen3-8B's 8 KV heads can select a *different*
+    top-(budget) key set; the logged `selected_set_size` is the union
+    across all 8 heads' selections (plus the fixed 128-sink + 128-local
+    floor), not any single head's own read volume. This is why
+    B=128 and B=256 report the identical actual size (~253.7): both
+    requested budgets are below the ~256-token sink+local floor, so
+    `extra_budget` clamps to 0 for both and the fixed set alone is
+    returned -- the sweep's first two points don't actually test
+    top-k selection at all, just the floor. And it's why B=512's
+    *requested* 512 inflates to a mean *actual* 970.5: 8 independently-
+    ranked 256-slot top-k sets rarely agree on which 256 keys to pick,
+    so their union runs well past any one head's budget. The KL
+    numbers above are still a fair top-k-vs-top-p comparison (both
+    rules go through the same accounting), but neither "budget" column
+    should be read as literal per-head bytes read -- that distinction
+    matters for any later cost-modeling that reuses this table.
+
+  **Infra hiccup**: the host OOM-killed the wrapper script partway
+  through (18/20 traces done), but -- unexpectedly -- the actual `uv
+  run sparsesel p1 oracle-sufficiency` child process it had already
+  spawned kept running undisturbed in the background the whole time
+  (nohup not killing children of a killed parent). Not realizing this,
+  resuming manually launched a second, duplicate instance against the
+  same run directory; caught via `ps aux` before it wrote anything
+  (both processes showed up immediately) and killed the duplicate,
+  leaving the original to finish its last trace cleanly. Also added
+  `use_cache=False` + `torch.cuda.empty_cache()` between the 8
+  forwards/trace as a defensive memory fix (teacher-forced single
+  forwards never needed the KV cache in the first place) -- orthogonal
+  to the OOM episode (the surviving process had already loaded the old
+  code), but worth keeping for future runs. Takeaway for next time:
+  check `ps aux` for a still-running child before relaunching anything
+  the harness reports as "killed," rather than assuming the report
+  means the work stopped.
+
+- **Test 1.2a job finished**: 20 traces, 6,545 (position, rule, budget)
+  rows (`reports/phase1/tables/oracle_sufficiency.json`). Against P1.2a
+  (docs/PLAN_phase1.md §1):
+  - **Methodological note before the results**: budgets 128 and 256 in
+    the swept set are **degenerate with each other**, not a bug but a
+    consequence of `oracle_mask.py`'s existing "budget includes the
+    fixed sink+local set" semantics (`num_sink=128, num_local=128` ->
+    fixed floor of up to 256). For both requested budgets,
+    `extra_budget = budget - fixed_count` clamps to 0 (confirmed in the
+    raw rows: `mean_actual_set_size` is exactly 256 -- its max -- at
+    both 128 and 256), so both configs reduce to "sink+local only,
+    nothing extra selected." The 128 point in this sweep measured
+    nothing new; a future sweep should start above `num_sink+num_local`
+    to avoid wasting a point.
+  - "per-step KL falls steeply between B=512 and B=2048": **not
+    supported as stated, but a real steep drop exists elsewhere**. The
+    actual steep drop is between the degenerate 256-budget point and
+    512: median KL falls from **3.21e-4 nats to 4.97e-7 nats** (~650x)
+    going from sink+local-only to budget=512. From 512 to 2048 the
+    drop is only ~6x (4.97e-7 -> 8.28e-8), and both of those values are
+    small enough to be within bf16/float32 noise floor for this
+    computation, not a second real "steep" regime -- confirmed by 4096
+    actually ticking slightly *up* from 2048 (8.51e-8 vs 8.28e-8, noise
+    not a real increase). So oracle sufficiency "kicks in" far earlier
+    than predicted (around budget~512, not 2048) in this data.
+  - **Caveat on magnitude, stated plainly**: every KL value in this
+    sweep is tiny in absolute terms -- even sink+local alone (budget
+    <=256) gets median KL=0.00032 nats from dense, i.e. already very
+    close. This is surprisingly good and should not be taken at face
+    value as "sparse attention is nearly lossless here" without
+    accounting for *how* positions were sampled: `decode_stride=64`
+    samples decode positions uniformly, with no conditioning on how
+    hard/high-entropy that step's prediction is. Uniform sampling over
+    a sampled autoregressive trace likely oversamples low-entropy,
+    "easy to continue" steps (predictable token-by-token structure,
+    especially in math/code), where the next token is nearly
+    determined regardless of attention sparsity -- which would make
+    near-zero KL a sampling artifact of *which* steps got measured, not
+    evidence that sparsity is safe at the harder steps that matter
+    most for correctness. Testing specifically at high-entropy steps is
+    exactly P1.9's job ("first divergences are over-represented at
+    high-entropy steps"), not this test's -- flagged here, not fixed,
+    since conditioning this sweep on entropy would be a different test.
+  - "top-p at 0.99 matches top-k at a lower average budget": **not
+    supported**. Top-p@0.99's median KL (8.63e-8) is matched by top-k
+    at budget=2048 (mean actual set size 2524); top-p's own mean actual
+    set size is **2550.5** -- slightly *larger* than the matching
+    top-k budget, not lower (`topp_beats_topk_at_lower_avg_budget:
+    false`). At this operating point, a fixed top-k budget is at least
+    as efficient as an adaptive top-p@0.99 stopping rule.

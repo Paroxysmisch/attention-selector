@@ -1,0 +1,55 @@
+{
+  "n_traces": 20,
+  "n_rows": 6545,
+  "by_budget": [
+    {
+      "budget_requested": 128,
+      "median_kl_nats": 0.0003213825693819672,
+      "mean_actual_set_size": 253.71764705882353,
+      "n_rows": 935
+    },
+    {
+      "budget_requested": 256,
+      "median_kl_nats": 0.0003213825693819672,
+      "mean_actual_set_size": 253.71764705882353,
+      "n_rows": 935
+    },
+    {
+      "budget_requested": 512,
+      "median_kl_nats": 4.967839117853146e-07,
+      "mean_actual_set_size": 970.5780451574569,
+      "n_rows": 935
+    },
+    {
+      "budget_requested": 1024,
+      "median_kl_nats": 1.0347656598241883e-07,
+      "mean_actual_set_size": 1717.9208556149733,
+      "n_rows": 935
+    },
+    {
+      "budget_requested": 2048,
+      "median_kl_nats": 8.277035590253945e-08,
+      "mean_actual_set_size": 2524.044147355912,
+      "n_rows": 935
+    },
+    {
+      "budget_requested": 4096,
+      "median_kl_nats": 8.505363524591303e-08,
+      "mean_actual_set_size": 3078.431729055258,
+      "n_rows": 935
+    }
+  ],
+  "steep_drop_512_to_2048": {
+    "median_kl_at_512": 4.967839117853146e-07,
+    "median_kl_at_2048": 8.277035590253945e-08,
+    "ratio_512_over_2048": 6.001954520653123
+  },
+  "topp_0.99": {
+    "median_kl_nats": 8.626237502085132e-08,
+    "mean_actual_set_size": 2550.5381461675584
+  },
+  "topp_vs_topk_matching_budget": {
+    "smallest_topk_budget_matching_topp_kl": 2048.0,
+    "topp_beats_topk_at_lower_avg_budget": false
+  }
+}
