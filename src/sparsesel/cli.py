@@ -114,6 +114,30 @@ def p1_concentration_cmd(
     typer.echo(json.dumps({"n_traces": agg["n_traces"], "n_rows": agg["n_rows"]}, indent=2))
 
 
+@p1_app.command("local-vs-retrieval")
+def p1_local_vs_retrieval_cmd(
+    concentration_run_dir: Path = typer.Option(Path("data/phase1_runs/concentration")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/local_vs_retrieval")),
+) -> None:
+    """Test 1.3 (§5.1.3): local vs. retrieval -- derived from test 1.1's
+    already-stored raw rows, no new generation or forward pass."""
+    import json
+
+    from sparsesel.analysis.phase1.local_vs_retrieval import run_local_vs_retrieval_job
+
+    agg = run_local_vs_retrieval_job(concentration_run_dir, run_dir)
+    typer.echo(
+        json.dumps(
+            {
+                "n_rows": agg["n_rows"],
+                "local_only_fraction": agg["local_only_fraction"],
+                "frac_retrieval_heads": agg["retrieval_heads"]["frac_retrieval_heads"],
+            },
+            indent=2,
+        )
+    )
+
+
 def main() -> None:
     app()
 

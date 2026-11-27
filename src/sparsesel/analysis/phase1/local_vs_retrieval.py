@@ -11,6 +11,8 @@ only cover {128, 512, 1024}).
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -102,3 +104,95 @@ def prompt_vs_generated_nonlocal_split(df: pd.DataFrame, window: int = 512) -> d
     total = (subset["gen_mass"] + subset["prompt_mass"]).clip(lower=1e-12)
     gen_frac = float((subset["gen_mass"] / total).mean())
     return {"n_rows": int(len(subset)), "gen_frac": gen_frac, "prompt_frac": 1.0 - gen_frac}
+
+
+# P1.3's three headline numbers: local_only_fraction >= 0.4 at window=512/
+# threshold=0.99, retrieval heads a minority (<15%) concentrated outside
+# the first few layers, and (where decode position reaches far enough)
+# gen_frac > 0.5 after ~8K decode steps. The brief does not give an exact
+# cutoff for "retrieval head" -- RETRIEVAL_HEAD_CUTOFF below is this
+# module's own operational choice, flagged as such wherever it is used.
+RETRIEVAL_HEAD_CUTOFF = 0.1
+FEW_LAYERS_CUTOFF = 4
+
+
+def aggregate_local_vs_retrieval(
+    df: pd.DataFrame,
+    windows: tuple[int, ...] = (128, 512, 1024),
+    local_only_window: int = 512,
+    local_only_threshold: float = 0.99,
+    retrieval_window: int = 512,
+    retrieval_head_cutoff: float = RETRIEVAL_HEAD_CUTOFF,
+    few_layers_cutoff: int = FEW_LAYERS_CUTOFF,
+) -> dict[str, Any]:
+    """§5.1.3 outputs, derived from an online-pass dataframe (test 1.1's
+    raw rows) with no extra generation or forward pass: local-only
+    fraction, the ranked retrieval-head table plus a binary
+    classification against `retrieval_head_cutoff`, and the
+    prompt-vs-generated split of non-local mass by decode-position bin
+    (so the brief's "after ~8K decode steps" claim can be checked against
+    whatever decode range the corpus actually reaches)."""
+    from sparsesel.analysis.phase1.concentration import position_bin
+
+    df = derive_nonlocal_mass_from_online_pass(df, windows=windows)
+
+    local_only = local_only_fraction(df, window=local_only_window, threshold=local_only_threshold)
+
+    ranked = retrieval_heads(df, window=retrieval_window)
+    ranked["is_retrieval_head"] = ranked["retrieval_score"] > retrieval_head_cutoff
+    n_heads = len(ranked)
+    n_retrieval = int(ranked["is_retrieval_head"].sum())
+    retrieval_in_first_layers = ranked[
+        ranked["is_retrieval_head"] & (ranked["layer"] < few_layers_cutoff)
+    ]
+
+    df = df.copy()
+    decode_position: pd.Series = (df["position"] - df["prompt_len"]).clip(lower=0)  # type: ignore[assignment]
+    df["decode_position"] = decode_position
+    df["bin"] = position_bin(decode_position)
+    by_bin: list[dict[str, Any]] = []
+    for label, group in df.groupby("bin", observed=True):
+        split = prompt_vs_generated_nonlocal_split(group, window=retrieval_window)
+        if split:
+            by_bin.append({"bin": str(label), **split})
+
+    return {
+        "n_rows": int(len(df)),
+        "local_only_fraction": {
+            "window": local_only_window,
+            "threshold": local_only_threshold,
+            "value": local_only,
+        },
+        "retrieval_heads": {
+            "retrieval_window": retrieval_window,
+            "cutoff": retrieval_head_cutoff,
+            "note": "cutoff is this module's own choice, not specified by the brief",
+            "n_heads": n_heads,
+            "n_retrieval_heads": n_retrieval,
+            "frac_retrieval_heads": n_retrieval / n_heads if n_heads else float("nan"),
+            "n_retrieval_heads_in_first_layers": int(len(retrieval_in_first_layers)),
+            "few_layers_cutoff": few_layers_cutoff,
+            "ranked": ranked.to_dict(orient="records"),
+        },
+        "prompt_vs_generated_nonlocal_by_decode_bin": by_bin,
+        "max_decode_position_seen": int(df["decode_position"].max()) if len(df) else 0,
+    }
+
+
+def run_local_vs_retrieval_job(concentration_run_dir: Path, run_dir: Path) -> dict[str, Any]:
+    """Reads test 1.1's raw per-trace parquet files (already on disk from
+    `run_concentration_job`) and writes test 1.3's aggregate -- no model
+    load, no generation, no forward pass."""
+    from sparsesel.analysis.phase1.run_meta import RunTimer, write_run_json
+
+    raw_dir = concentration_run_dir / "raw"
+    timer = RunTimer()
+    with timer.stage("load_and_aggregate"):
+        all_dfs = [pd.read_parquet(p) for p in sorted(raw_dir.glob("*.parquet"))]
+        full = pd.concat(all_dfs, ignore_index=True)
+        agg = aggregate_local_vs_retrieval(full)
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "aggregate.json").write_text(json.dumps(agg, indent=2, default=str))
+    write_run_json(run_dir, {"source_concentration_run_dir": str(concentration_run_dir)}, timer)
+    return agg

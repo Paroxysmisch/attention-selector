@@ -8,6 +8,7 @@ import pytest
 import torch
 
 from sparsesel.analysis.phase1.local_vs_retrieval import (
+    aggregate_local_vs_retrieval,
     derive_nonlocal_mass_from_online_pass,
     extra_local_stats,
     local_only_fraction,
@@ -94,3 +95,39 @@ def test_derive_nonlocal_mass_raises_for_missing_window():
     df = pd.DataFrame({"sink_mass": [0.1], "local_mass_w512": [0.8]})
     with pytest.raises(KeyError):
         derive_nonlocal_mass_from_online_pass(df, windows=(2048,))
+
+
+def test_aggregate_local_vs_retrieval_end_to_end_on_synthetic_online_pass_rows():
+    # layer 0 head 0: always local-only (sink+local already covers everything).
+    # layer 1 head 0: always needs retrieval (sink+local covers nothing).
+    n = 4
+    df = pd.DataFrame(
+        {
+            "layer": [0] * n + [1] * n,
+            "head": [0] * n + [0] * n,
+            "position": list(range(n)) * 2,
+            "prompt_len": [0] * (2 * n),
+            "sink_mass": [0.5] * n + [0.0] * n,
+            "local_mass_w128": [0.5] * n + [0.0] * n,
+            "local_mass_w512": [0.5] * n + [0.0] * n,
+            "local_mass_w1024": [0.5] * n + [0.0] * n,
+            "gen_mass": [0.0] * n + [0.6] * n,
+            "prompt_mass": [0.0] * n + [0.4] * n,
+        }
+    )
+    agg = aggregate_local_vs_retrieval(df, retrieval_head_cutoff=0.5, few_layers_cutoff=1)
+
+    assert agg["n_rows"] == 2 * n
+    # layer 0's rows are local-only (nonlocal_mass_w512 == 0 <= 1-0.99); layer 1's are not.
+    assert abs(agg["local_only_fraction"]["value"] - 0.5) < 1e-9
+
+    rh = agg["retrieval_heads"]
+    assert rh["n_heads"] == 2
+    assert rh["n_retrieval_heads"] == 1  # only layer 1 head 0 clears the 0.5 cutoff
+    assert rh["ranked"][0]["layer"] == 1 and rh["ranked"][0]["is_retrieval_head"]
+    # layer 1 < few_layers_cutoff=1 is False, so the one retrieval head is NOT "in first layers"
+    assert rh["n_retrieval_heads_in_first_layers"] == 0
+
+    # all rows land in the [0,512) decode bin; layer 1's non-local mass is 60% generated
+    assert len(agg["prompt_vs_generated_nonlocal_by_decode_bin"]) == 1
+    assert abs(agg["prompt_vs_generated_nonlocal_by_decode_bin"][0]["gen_frac"] - 0.6) < 1e-9
