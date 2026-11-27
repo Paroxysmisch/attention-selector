@@ -4,9 +4,11 @@ tensors/dataframes (CPU-only, no model needed)."""
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 import torch
 
 from sparsesel.analysis.phase1.local_vs_retrieval import (
+    derive_nonlocal_mass_from_online_pass,
     extra_local_stats,
     local_only_fraction,
     prompt_vs_generated_nonlocal_split,
@@ -74,3 +76,21 @@ def test_prompt_vs_generated_split_computes_fraction():
     result = prompt_vs_generated_nonlocal_split(df, window=512)
     assert result["n_rows"] == 2
     assert abs(result["gen_frac"] - 0.5) < 1e-6
+
+
+def test_derive_nonlocal_mass_from_online_pass_matches_definition():
+    df = pd.DataFrame(
+        {
+            "sink_mass": [0.1, 0.05],
+            "local_mass_w512": [0.8, 0.5],
+        }
+    )
+    out = derive_nonlocal_mass_from_online_pass(df, windows=(512,))
+    assert abs(out["nonlocal_mass_w512"].iloc[0] - 0.1) < 1e-9
+    assert abs(out["nonlocal_mass_w512"].iloc[1] - 0.45) < 1e-9
+
+
+def test_derive_nonlocal_mass_raises_for_missing_window():
+    df = pd.DataFrame({"sink_mass": [0.1], "local_mass_w512": [0.8]})
+    with pytest.raises(KeyError):
+        derive_nonlocal_mass_from_online_pass(df, windows=(2048,))

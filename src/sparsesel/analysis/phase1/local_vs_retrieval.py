@@ -47,6 +47,26 @@ def extra_local_stats(
     return pd.DataFrame(rows)
 
 
+def derive_nonlocal_mass_from_online_pass(
+    df: pd.DataFrame, windows: tuple[int, ...]
+) -> pd.DataFrame:
+    """Derive nonlocal_mass_w{W} columns directly from the online pass's
+    (§4.3) existing `sink_mass` + `local_mass_w{W}` columns, for any W the
+    online pass was already run with -- avoids a second generation +
+    forward pass over the same corpus purely to get 1.3's windows when
+    they overlap with what 1.1 already computed."""
+    df = df.copy()
+    for w in windows:
+        col = f"local_mass_w{w}"
+        if col not in df.columns:
+            raise KeyError(
+                f"{col} not in dataframe -- the online pass wasn't run with window {w}; "
+                "rerun it with that window included in OnlinePassConfig.local_windows."
+            )
+        df[f"nonlocal_mass_w{w}"] = (1.0 - df["sink_mass"] - df[col]).clip(lower=0.0)
+    return df
+
+
 def local_only_fraction(df: pd.DataFrame, window: int = 512, threshold: float = 0.99) -> float:
     """Fraction of (step, head) pairs that are local-only: sink+local
     (at the given window) already reaches `threshold` of the mass."""
