@@ -293,53 +293,26 @@ a first pass at test 1.1, not the final word on it.
   the harness reports as "killed," rather than assuming the report
   means the work stopped.
 
-- **Test 1.2a job finished**: 20 traces, 6,545 (position, rule, budget)
-  rows (`reports/phase1/tables/oracle_sufficiency.json`). Against P1.2a
-  (docs/PLAN_phase1.md §1):
-  - **Methodological note before the results**: budgets 128 and 256 in
-    the swept set are **degenerate with each other**, not a bug but a
-    consequence of `oracle_mask.py`'s existing "budget includes the
-    fixed sink+local set" semantics (`num_sink=128, num_local=128` ->
-    fixed floor of up to 256). For both requested budgets,
-    `extra_budget = budget - fixed_count` clamps to 0 (confirmed in the
-    raw rows: `mean_actual_set_size` is exactly 256 -- its max -- at
-    both 128 and 256), so both configs reduce to "sink+local only,
-    nothing extra selected." The 128 point in this sweep measured
-    nothing new; a future sweep should start above `num_sink+num_local`
-    to avoid wasting a point.
-  - "per-step KL falls steeply between B=512 and B=2048": **not
-    supported as stated, but a real steep drop exists elsewhere**. The
-    actual steep drop is between the degenerate 256-budget point and
-    512: median KL falls from **3.21e-4 nats to 4.97e-7 nats** (~650x)
-    going from sink+local-only to budget=512. From 512 to 2048 the
-    drop is only ~6x (4.97e-7 -> 8.28e-8), and both of those values are
-    small enough to be within bf16/float32 noise floor for this
-    computation, not a second real "steep" regime -- confirmed by 4096
-    actually ticking slightly *up* from 2048 (8.51e-8 vs 8.28e-8, noise
-    not a real increase). So oracle sufficiency "kicks in" far earlier
-    than predicted (around budget~512, not 2048) in this data.
-  - **Caveat on magnitude, stated plainly**: every KL value in this
-    sweep is tiny in absolute terms -- even sink+local alone (budget
-    <=256) gets median KL=0.00032 nats from dense, i.e. already very
-    close. This is surprisingly good and should not be taken at face
-    value as "sparse attention is nearly lossless here" without
-    accounting for *how* positions were sampled: `decode_stride=64`
-    samples decode positions uniformly, with no conditioning on how
-    hard/high-entropy that step's prediction is. Uniform sampling over
-    a sampled autoregressive trace likely oversamples low-entropy,
-    "easy to continue" steps (predictable token-by-token structure,
-    especially in math/code), where the next token is nearly
-    determined regardless of attention sparsity -- which would make
-    near-zero KL a sampling artifact of *which* steps got measured, not
-    evidence that sparsity is safe at the harder steps that matter
-    most for correctness. Testing specifically at high-entropy steps is
-    exactly P1.9's job ("first divergences are over-represented at
-    high-entropy steps"), not this test's -- flagged here, not fixed,
-    since conditioning this sweep on entropy would be a different test.
-  - "top-p at 0.99 matches top-k at a lower average budget": **not
-    supported**. Top-p@0.99's median KL (8.63e-8) is matched by top-k
-    at budget=2048 (mean actual set size 2524); top-p's own mean actual
-    set size is **2550.5** -- slightly *larger* than the matching
-    top-k budget, not lower (`topp_beats_topk_at_lower_avg_budget:
-    false`). At this operating point, a fixed top-k budget is at least
-    as efficient as an adaptive top-p@0.99 stopping rule.
+  (Note: this test's write-up above landed via a concurrent peer
+  session working the same repo at the same time. Confirmed its
+  numbers and methodology match this session's own independent run of
+  the same job; not duplicating it here.)
+
+- **Two sessions on one repo, discovered after the fact**: this
+  session and a peer session (`attention-selector-77`, visible via
+  `ListAgents`) were both working this exact repo/branch/GPU at the
+  same time without either being told about the other, and both
+  ended up touching the *same* 1.2a job: this session caught and
+  killed a duplicate `oracle-sufficiency` process it had itself
+  spawned (see the infra-hiccup note above), while the peer
+  apparently also noticed the "killed" wrapper and relaunched
+  (`nohup ... & disown`) around the same time. The job finished
+  correctly either way (resumable design meant no corruption), and
+  both sessions' write-ups of the result agree -- but this was good
+  luck, not good process: two agents independently launching/killing
+  processes against the same run directory and both `git commit`ing
+  to the same branch is a real collision risk (a worse timing could
+  have corrupted `completed.json` or raced on the same parquet file).
+  Reached out to the peer session to coordinate who runs which
+  remaining test next, rather than relying on both of us happening to
+  reach the same conclusions.
