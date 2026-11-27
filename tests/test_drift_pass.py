@@ -36,6 +36,27 @@ def test_record_drift_produces_rows_for_a_stationary_sequence():
     assert sample_df["topk_overlap_mean_sub"].between(0, 1).all()
 
 
+def test_record_drift_samples_when_stride_is_a_multiple_of_window_size():
+    """Regression test: the production defaults (window_size=64,
+    sample_stride=256) have sample_stride as an exact multiple of
+    window_size, which used to make every sample position land exactly on
+    a window boundary and get skipped -- silently zeroing out sample_df on
+    every real run. See src/sparsesel/analysis/phase1/drift_pass.py."""
+    torch.manual_seed(0)
+    num_heads, head_dim = 2, 8
+    prompt_len, decode_len = 32, 512
+    total_len = prompt_len + decode_len
+    query = torch.randn(1, num_heads, total_len, head_dim)
+    key = torch.randn(1, num_heads, total_len, head_dim)
+
+    cfg = DriftPassConfig(layers={0}, prompt_len=prompt_len, window_size=64, sample_stride=256)
+    dp = DriftPass(cfg)
+    dp._record_drift(0, query, key)
+
+    _, _, sample_df = dp.to_dataframes()
+    assert len(sample_df) > 0
+
+
 def test_record_drift_detects_real_drift_via_normalized_shift():
     """A query stream whose mean shifts far from the prompt mean partway
     through decoding should show a much larger normalized_shift in the

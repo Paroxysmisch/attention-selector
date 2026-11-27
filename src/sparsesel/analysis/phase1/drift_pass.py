@@ -176,7 +176,12 @@ class DriftPass:
 
             sample_positions = range(prompt_len, total_len, cfg.sample_stride)
             for pos in sample_positions:
-                w_start = w_start_for(pos, window_starts, cfg.window_size)
+                # Use the window containing `pos - 1`, not `pos` itself: when
+                # `sample_stride` is a multiple of `window_size` (as the
+                # defaults are), `pos` always lands exactly on a window
+                # boundary, so `w_start_for(pos, ...)` always returns `pos`
+                # itself and every sample gets skipped below.
+                w_start = w_start_for(pos - 1, window_starts, cfg.window_size)
                 if pos - w_start < 1:
                     continue
                 mu_t = query[0, h, w_start:pos, :].float().mean(dim=0)

@@ -1,0 +1,22 @@
+{
+  "n_traces": 20,
+  "n_shift_rows": 87936,
+  "n_rank_rows": 1920,
+  "n_sample_rows": 0,
+  "grows_with_position": {
+    "metric": "spearman(window_start_decode, normalized_shift) per (trace,layer,head)",
+    "mean_corr": 0.5272567118392434,
+    "frac_positive": 0.9005208333333333,
+    "n_series": 1920
+  },
+  "mean_normalized_shift_by_layer": {
+    "0": 8.334353510916689,
+    "18": 10.46219169294795,
+    "35": 11.06314444681833
+  },
+  "top4_explains_ge_70pct": {
+    "frac_heads": 0.1203125,
+    "mean_variance_explained_top4": 0.5870977248841276,
+    "mean_participation_ratio": 8.609726366835336
+  }
+}
