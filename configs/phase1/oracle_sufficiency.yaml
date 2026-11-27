@@ -1,0 +1,33 @@
+# Test 1.2a (oracle sufficiency budget sweep) run config (§5.1.2a /
+# docs/PLAN_phase1.md §2 step 4).
+#
+# Scope note (see docs/PLAN_phase1.md §0.3): same max_new_tokens budget
+# as test 1.1/1.6, for the same reason (disk/time; see
+# configs/phase1/concentration.yaml's comment). decode_stride here is
+# coarser than 1.1's (64 vs 8): each sampled position costs one extra
+# full forward per swept budget/rule (7 total), not a cheap scalar
+# reduction, so a finer stride would multiply an already-nontrivial
+# per-trace cost for little extra signal in a KL-vs-budget curve.
+model_hf_id: Qwen/Qwen3-8B
+max_new_tokens: 3072
+decode_stride: 64
+num_sink: 128
+num_local: 128
+budgets: [128, 256, 512, 1024, 2048, 4096]
+top_p: 0.99
+
+datasets:
+  aime:
+    hf_id: math-ai/aime24
+    revision: 83a7f387baaa524a8bda0022eac0541582297103
+    num_items: 5
+  gpqa:
+    hf_id: Idavidrein/gpqa
+    revision: 83022cefff930aea54f654c0b282e74b9eeda5c6
+    num_items: 5
+  ruler:
+    num_items: 6 # one per registered generator
+    target_tokens: 3072
+  phase_switch:
+    num_items: 4
+    target_tokens: 3072

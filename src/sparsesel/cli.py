@@ -138,6 +138,23 @@ def p1_local_vs_retrieval_cmd(
     )
 
 
+@p1_app.command("oracle-sufficiency")
+def p1_oracle_sufficiency_cmd(
+    config: Path = typer.Option(Path("configs/phase1/oracle_sufficiency.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/oracle_sufficiency")),
+) -> None:
+    """Test 1.2a (§5.1.2a): oracle sufficiency budget sweep -- per-step
+    KL(dense || sparse-at-budget-B) for a range of B, and whether
+    top-p@0.99 matches top-k's KL at a lower average budget. Resumable:
+    rerunning skips already-completed traces."""
+    import json
+
+    from sparsesel.analysis.phase1.oracle_sufficiency import run_oracle_sufficiency_job
+
+    agg = run_oracle_sufficiency_job(config, run_dir)
+    typer.echo(json.dumps(agg, indent=2))
+
+
 @p1_app.command("drift")
 def p1_drift_cmd(
     config: Path = typer.Option(Path("configs/phase1/concentration.yaml")),
