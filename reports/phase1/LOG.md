@@ -143,31 +143,34 @@ a first pass at test 1.1, not the final word on it.
   never persisted token ids, so there is no way to recover real query
   trajectories for 1.1's exact traces without regenerating.
 
-- **Test 1.6 job finished**: 20 traces, 87,936 shift-window rows, 1,920
-  (trace,layer,head) rank rows (`reports/phase1/tables/drift.json`).
-  Against P1.6 (docs/PLAN_phase1.md §1):
+- **Test 1.6 job finished** (numbers below are from the `drift_v2`
+  rerun after the sample-stride fix described below -- the first run's
+  shift/rank numbers were valid but have since been superseded by a
+  fresh independent generation; both are consistent within noise):
+  20 traces, 88,704 shift-window rows, 1,920 (trace,layer,head) rank
+  rows (`reports/phase1/tables/drift.json`). Against P1.6
+  (docs/PLAN_phase1.md §1):
   - "d_t grows with decode position": **supported**. Mean Spearman
-    correlation between window start and normalized shift is **0.527**,
-    positive in **90.1%** of the 1,920 (trace,layer,head) series
+    correlation between window start and normalized shift is **0.531**,
+    positive in **91.8%** of the 1,920 (trace,layer,head) series
     (`grows_with_position`). Mean normalized shift also increases
-    monotonically by layer (0: 8.33, 18: 10.46, 35: 11.06) -- later
+    monotonically by layer (0: 8.27, 18: 10.33, 35: 10.94) -- later
     layers drift further from the prompt baseline, consistent with
     Phase 0's smaller-scale pilot finding and with P1.8's prediction
     that sensitivity concentrates away from the earliest layers.
   - "top-4 components explain >= 70% of the trajectory in most heads":
     **not supported**. Only **12.0%** of heads clear the 70% bar
     (`top4_explains_ge_70pct.frac_heads`); the mean variance explained
-    by the top 4 components is **58.7%**, and the mean participation
-    ratio is **8.6** (out of a drift-trajectory rank that can run much
+    by the top 4 components is **57.9%**, and the mean participation
+    ratio is **8.7** (out of a drift-trajectory rank that can run much
     higher at 8B scale, with pca_rank capped at 8 here -- see caveat
     below). Drift is lower-rank than the full head dimension but not as
     concentrated as the brief predicts "in most heads."
   - "the mean term carries a non-trivial share (>= 10%) of across-key
-    score variance late in decoding": **untested due to a bug, not
-    measured as zero**. `n_sample_rows=0` -- a methodological finding,
-    not a substantive one. Root cause: `DriftPassConfig`'s production
-    defaults have `sample_stride=256` as an exact multiple of
-    `window_size=64`, so every sample position landed exactly on a
+    score variance late in decoding": first pass hit a bug --
+    `n_sample_rows=0` in the original run, because `DriftPassConfig`'s
+    production defaults have `sample_stride=256` as an exact multiple
+    of `window_size=64`, so every sample position landed exactly on a
     window boundary; the guard meant to skip the (rare, legitimate)
     case of a sample with no preceding window data
     (`pos - w_start < 1`) ended up skipping *every* sample, silently,
@@ -175,18 +178,28 @@ a first pass at test 1.1, not the final word on it.
     than by the test suite -- the one existing unit test used
     `window_size=32, sample_stride=48` (not a multiple of each other),
     which never exercised this path. Fixed in `drift_pass.py` (use the
-    window containing `pos - 1` rather than `pos` itself) and added a
-    regression test (`test_record_drift_samples_when_stride_is_a_multiple_of_window_size`
+    window containing `pos - 1` rather than `pos` itself), added a
+    regression test
+    (`test_record_drift_samples_when_stride_is_a_multiple_of_window_size`
     in `tests/test_drift_pass.py`) using the actual production defaults
-    rather than arbitrary non-conflicting values, so a future default
-    change can't silently reopen this. Relaunched the drift job with
-    the fix against a fresh run directory
+    so a future default change can't silently reopen this, and reran
+    the job against a fresh run directory
     (`data/phase1_runs/drift_v2/`, log at
-    `data/phase1_runs/drift_v2_job.log`) to get real P1.6c numbers;
-    results will be folded in once it completes. This also leaves the
-    "prompt-fitted code bits lose entropy with position" claim
-    untested this pass -- no code-bit entropy primitive was built this
-    session (scope cut, not a bug).
+    `data/phase1_runs/drift_v2_job.log`) -- 20,352 sample rows this
+    time. Result: **strongly supported**. Mean score-variance share
+    from the mean term is **74.6%** overall and **74.1%** in the late
+    quartile of decoding (positions >= 2304), with **99.8%** of late
+    samples clearing the 10% bar -- the mean term dominates across-key
+    score variance late in decoding, well beyond the brief's >=10%
+    floor. (`mean_topk_overlap_mean_sub=0.249`: substituting the
+    running mean for the true query only recovers ~25% overlap with
+    the true top-k key set, on average -- the mean term captures most
+    of the *score variance* but far from all of the *ranking*, a
+    distinction worth keeping in mind for any mean-substitution-based
+    selector design.) This also leaves the "prompt-fitted code bits
+    lose entropy with position" claim untested this pass -- no
+    code-bit entropy primitive was built this session (scope cut, not
+    a bug).
 
   (Checked, not assumed: `drift_rank`'s `variance_explained_top4` and
   `participation_ratio` come from a full SVD over each head's window

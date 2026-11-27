@@ -84,7 +84,8 @@ def run_budget_sweep_for_trace(
     input_ids = trace.input_ids.to(model.device)
 
     with torch.no_grad():
-        dense_logits = model(input_ids).logits[0, pos_tensor, :].float().cpu()
+        dense_logits = model(input_ids, use_cache=False).logits[0, pos_tensor, :].float().cpu()
+    torch.cuda.empty_cache()
 
     rows: list[SufficiencyRow] = []
     rule_configs: list[tuple[str, int, OracleMaskConfig]] = [
@@ -125,9 +126,12 @@ def run_budget_sweep_for_trace(
         engine.install(model)
         try:
             with torch.no_grad():
-                sparse_logits = model(input_ids).logits[0, pos_tensor, :].float().cpu()
+                sparse_logits = (
+                    model(input_ids, use_cache=False).logits[0, pos_tensor, :].float().cpu()
+                )
         finally:
             engine.uninstall(model)
+        torch.cuda.empty_cache()
 
         kl = kl_divergence_rows(dense_logits, sparse_logits)
         mean_set_size = _mean_set_size_by_position(engine.logs, positions)

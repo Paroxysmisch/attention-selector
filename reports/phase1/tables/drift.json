@@ -1,22 +1,29 @@
 {
   "n_traces": 20,
-  "n_shift_rows": 87936,
+  "n_shift_rows": 88704,
   "n_rank_rows": 1920,
-  "n_sample_rows": 0,
+  "n_sample_rows": 20352,
   "grows_with_position": {
     "metric": "spearman(window_start_decode, normalized_shift) per (trace,layer,head)",
-    "mean_corr": 0.5272567118392434,
-    "frac_positive": 0.9005208333333333,
+    "mean_corr": 0.5306212230651659,
+    "frac_positive": 0.9177083333333333,
     "n_series": 1920
   },
   "mean_normalized_shift_by_layer": {
-    "0": 8.334353510916689,
-    "18": 10.46219169294795,
-    "35": 11.06314444681833
+    "0": 8.273707937449217,
+    "18": 10.32531251022955,
+    "35": 10.942872405906906
   },
   "top4_explains_ge_70pct": {
-    "frac_heads": 0.1203125,
-    "mean_variance_explained_top4": 0.5870977248841276,
-    "mean_participation_ratio": 8.609726366835336
-  }
+    "frac_heads": 0.11979166666666667,
+    "mean_variance_explained_top4": 0.5790023742554088,
+    "mean_participation_ratio": 8.730067036797603
+  },
+  "mean_term_score_variance_share": {
+    "late_decode_cutoff": 2304.0,
+    "mean_share_overall": 0.7458652193581542,
+    "mean_share_late": 0.7410020485700092,
+    "frac_late_ge_0.10": 0.997624269005848
+  },
+  "mean_topk_overlap_mean_sub": 0.24947737810685638
 }
