@@ -193,3 +193,24 @@ a first pass at test 1.1, not the final word on it.
   trajectory with a fixed `top_ks=(1,2,4,8)` -- `cfg.pca_rank=8` is only
   passed to the separate `principal_angles` computation, so it does not
   cap or otherwise affect the top-4/participation-ratio numbers above.)
+
+- **Test 1.2a (oracle sufficiency budget sweep) built**: reuses the
+  oracle masking engine's (§4.1) teacher-forced single-step mode --
+  for a set of sampled decode positions, one forward per (rule,
+  budget) config sparsifies only those positions at every layer
+  simultaneously, giving per-position KL(dense logits || sparse
+  logits) directly, no extra generation per config. Sweeps top-k over
+  {128, 256, 512, 1024, 2048, 4096} plus top-p@0.99 with its budget
+  cap effectively disabled (10^7) so its own cumulative-mass rule
+  alone determines the selected-set size -- needed to test P1.2a's
+  "top-p matches top-k at a lower average budget" claim fairly,
+  rather than letting a budget cap double as a floor. `decode_stride`
+  is coarser than 1.1/1.6's (64 vs 8) since each sampled position here
+  costs a full extra forward per swept config (7 total), not a cheap
+  scalar reduction. CPU unit tests cover the KL math and aggregation
+  logic directly; a GPU pilot test (ran for real -- CUDA is available
+  in this environment) confirmed KL falls monotonically with budget on
+  real Qwen3-1.7B attention. Queued the Qwen3-8B job
+  (`data/phase1_runs/oracle_sufficiency/`) to launch automatically once
+  the drift_v2 rerun's GPU use ends (single-GPU constraint, §0.3 of
+  docs/PLAN_phase1.md) rather than run both concurrently.
