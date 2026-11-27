@@ -3,10 +3,8 @@
 # access; if access fails, skip and record per docs/decisions.md.
 #
 # Head counts/dims below are confirmed against each model's live
-# config.json on 2026-11-26 (see reports/phase0/LOG.md), except
-# llama_3_1_8b_instruct which is gated and returned HTTP 401 without a
-# token; its values are the publicly documented Llama-3.1-8B architecture
-# and must be re-verified once HF_TOKEN grants access.
+# config.json on 2026-11-26 (see reports/phase0/LOG.md), including
+# llama_3_1_8b_instruct once HF_TOKEN gained access (main @ 0e9e39f).
 models:
   qwen3_1_7b:
     role: development

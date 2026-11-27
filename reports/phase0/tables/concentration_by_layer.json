@@ -1,17 +1,17 @@
 [
   {
     "layer": 0,
-    "tokens_to_0.9": 51.0,
-    "tokens_to_0.99": 217.0
+    "tokens_to_0.9": 43.0,
+    "tokens_to_0.99": 187.0
   },
   {
     "layer": 14,
-    "tokens_to_0.9": 45.0,
-    "tokens_to_0.99": 197.0
+    "tokens_to_0.9": 42.0,
+    "tokens_to_0.99": 182.0
   },
   {
     "layer": 27,
     "tokens_to_0.9": 3.0,
-    "tokens_to_0.99": 145.0
+    "tokens_to_0.99": 123.0
   }
 ]

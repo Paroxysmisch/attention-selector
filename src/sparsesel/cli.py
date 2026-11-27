@@ -83,8 +83,9 @@ def online_sanity_check_cmd() -> None:
 
 @app.command("pilot")
 def run_pilot_cmd() -> None:
-    """Run the Phase 0 pilot: Qwen3-1.7B on a few AIME/RULER/phase-switch
-    items, end to end through generation, capture, and the trace bank."""
+    """Run the Phase 0 pilot: Qwen3-1.7B on a few AIME/GPQA/RULER/phase-
+    switch items, end to end through generation, capture, and the trace
+    bank."""
     import json
 
     from sparsesel.generate.pilot import run_pilot
