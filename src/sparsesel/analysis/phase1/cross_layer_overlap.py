@@ -62,9 +62,10 @@ class CrossLayerConfig:
 
 def _fixed_and_candidate(
     w: Tensor, pos: Tensor, num_sink: int, num_local: int
-) -> tuple[Tensor, Tensor]:
+) -> tuple[Tensor, Tensor, Tensor]:
     """w: (..., n, kv_len). Returns (candidate_probs with sink/local/non-causal
-    zeroed, fixed_count per row), broadcasting over any leading dims."""
+    zeroed, the boolean fixed (sink|local) mask, fixed_count per row),
+    broadcasting over any leading dims."""
     kv_len = w.shape[-1]
     device = w.device
     key_idx = torch.arange(kv_len, device=device).view(1, -1)
@@ -74,7 +75,7 @@ def _fixed_and_candidate(
     causal_visible = key_idx <= posv
     fixed_mask = (sink_mask | local_mask) & causal_visible  # (n, kv_len)
     candidate = w.masked_fill(fixed_mask, 0.0).masked_fill(~causal_visible, 0.0)
-    return candidate, fixed_mask.sum(dim=-1)
+    return candidate, fixed_mask, fixed_mask.sum(dim=-1)
 
 
 def _topk_mask(candidate: Tensor, k_per_row: Tensor) -> Tensor:
@@ -88,6 +89,22 @@ def _topk_mask(candidate: Tensor, k_per_row: Tensor) -> Tensor:
     keep = (rank < k_per_row.unsqueeze(-1)) & (vals > 0)
     allowed.scatter_(-1, idx, keep)
     return allowed
+
+
+def _full_selection_mask(candidate: Tensor, fixed_mask: Tensor, k_per_row: Tensor) -> Tensor:
+    """The realistic, deployable selection: sink+local (always included,
+    matching oracle_mask.py's actual masking engine and the §4.1
+    convention that the budget *includes* sink+local) OR'd with the
+    top-`k_per_row` extra candidates. Both of this test's metrics --
+    cross-layer mass recall and within-layer per-head coverage -- are
+    measured as an absolute fraction of a *normalized* distribution's
+    total mass, not a ratio of two same-construction quantities, so
+    omitting the always-included fixed region would understate both.
+    (Test 1.4's R(Δ) is different: it's explicitly scoped to "excluding
+    sink and local" per the brief's own definition, and is a ratio of
+    two quantities that both exclude it, so leaving it out there is
+    correct, not a bug -- see temporal_stability.py.)"""
+    return _topk_mask(candidate, k_per_row) | fixed_mask
 
 
 @dataclass
@@ -165,11 +182,13 @@ class CrossLayerCapture:
     ) -> None:
         cfg = self.config
         num_kv_heads, c, kv_len = grouped.shape
-        candidate_grp, fixed_grp = _fixed_and_candidate(
+        candidate_grp, fixed_mask_grp, fixed_grp = _fixed_and_candidate(
             grouped, pos_chunk, cfg.num_sink, cfg.num_local
         )
         extra_budget = (cfg.budget - fixed_grp).clamp(min=0)  # (num_kv_heads, c)
-        s_kv = _topk_mask(candidate_grp, extra_budget)  # (num_kv_heads, c, kv_len)
+        s_kv = _full_selection_mask(
+            candidate_grp, fixed_mask_grp, extra_budget
+        )  # (num_kv_heads, c, kv_len)
         s_union = s_kv.any(dim=0)  # (c, kv_len) -- union across kv heads, per position
 
         num_q_heads = per_q.shape[0]
@@ -209,9 +228,9 @@ def compute_cross_layer_recall(
     pos_by_layer: dict[int, Tensor] = {}
     for layer_idx in layers:
         pos, buf = layer_grouped[layer_idx]
-        candidate, fixed = _fixed_and_candidate(buf, pos, cfg.num_sink, cfg.num_local)
+        candidate, fixed_mask, fixed = _fixed_and_candidate(buf, pos, cfg.num_sink, cfg.num_local)
         extra_budget = (cfg.budget - fixed).clamp(min=0)
-        s_kv = _topk_mask(candidate, extra_budget)  # (kv_heads, n, kv_len)
+        s_kv = _full_selection_mask(candidate, fixed_mask, extra_budget)  # (kv_heads, n, kv_len)
         unions[layer_idx] = s_kv.any(dim=0)  # (n, kv_len)
         pos_by_layer[layer_idx] = pos
 
@@ -223,8 +242,14 @@ def compute_cross_layer_recall(
             pos_lp, buf_lp = layer_grouped[lp]
             if not torch.equal(pos_l, pos_lp):
                 continue  # different position sets never happens here, but be safe
-            # recall per kv head, averaged over kv heads
-            recall_per_head = (buf_lp * union_l.unsqueeze(0).float()).sum(dim=-1)  # (kv_heads, n)
+            # recall per kv head, averaged over kv heads. buf_lp is
+            # *grouped* (summed over the num_kv_groups query heads
+            # sharing this kv head), so each row sums to ~num_kv_groups,
+            # not 1 -- normalize by the row's own total so "recall" is
+            # a true fraction of that layer's own attention mass,
+            # bounded in [0, 1], not an unnormalized multiple of it.
+            row_total = buf_lp.sum(dim=-1).clamp(min=1e-9)  # (kv_heads, n)
+            recall_per_head = (buf_lp * union_l.unsqueeze(0).float()).sum(dim=-1) / row_total
             recall = recall_per_head.mean(dim=0)  # (n,)
             for pi, pos in enumerate(pos_l.tolist()):
                 rows.append(

@@ -272,7 +272,9 @@ class WindowCapture:
 
 def _fixed_and_candidate(
     w: Tensor, pos: Tensor, num_sink: int, num_local: int
-) -> tuple[Tensor, Tensor]:
+) -> tuple[Tensor, Tensor, Tensor]:
+    """Returns (candidate with sink/local/non-causal zeroed, the
+    boolean fixed (sink|local) mask, fixed_count per row)."""
     kv_len = w.shape[-1]
     device = w.device
     key_idx = torch.arange(kv_len, device=device).view(1, -1)
@@ -282,7 +284,7 @@ def _fixed_and_candidate(
     causal_visible = key_idx <= posv
     fixed_mask = (sink_mask | local_mask) & causal_visible
     candidate = w.masked_fill(fixed_mask, 0.0).masked_fill(~causal_visible, 0.0)
-    return candidate, fixed_mask.sum(dim=-1)
+    return candidate, fixed_mask, fixed_mask.sum(dim=-1)
 
 
 def _topk_mask(candidate: Tensor, k_per_row: Tensor) -> Tensor:
@@ -328,7 +330,13 @@ def compute_d_t_and_r1(
             continue
         buf = window.layer_weights[layer_idx]  # (kv_heads, n, kv_len)
         pos_t = torch.tensor(window_positions)
-        candidate, fixed = _fixed_and_candidate(buf, pos_t, cfg.num_sink, cfg.num_local)
+        # R(1) is explicitly scoped to "excluding sink and local" per
+        # the brief's own definition of S_t (same convention as test
+        # 1.4) -- s_mask intentionally does *not* OR the fixed mask
+        # back in here, unlike the needle-visibility check below.
+        candidate, _fixed_mask, fixed = _fixed_and_candidate(
+            buf, pos_t, cfg.num_sink, cfg.num_local
+        )
         extra_budget = (cfg.budget - fixed).clamp(min=0)
         s_mask = _topk_mask(candidate, extra_budget)
         for i, p in enumerate(window_positions):
@@ -520,21 +528,34 @@ def compute_needle_visibility(
         if layer_idx not in window.layer_weights:
             continue
         buf = window.layer_weights[layer_idx]  # (kv_heads, n, kv_len)
-        span_mass = buf[:, :, fact_span[0] : fact_span[1]].sum(dim=-1).mean(dim=0)  # (n,)
+        # buf is grouped (summed over num_kv_groups query heads), so
+        # each row sums to ~num_kv_groups, not 1 -- normalize by the
+        # row's own total for a true mass fraction (see the identical
+        # fix in cross_layer_overlap.py's compute_cross_layer_recall).
+        row_total = buf.sum(dim=-1).clamp(min=1e-9)  # (kv_heads, n)
+        span_mass = (buf[:, :, fact_span[0] : fact_span[1]].sum(dim=-1) / row_total).mean(
+            dim=0
+        )  # (n,)
         for p in window_positions:
             i = pos_idx[p]
             mass_by_pos[p] = mass_by_pos.get(p, 0.0) + float(span_mass[i].item())
 
         pos_t = torch.tensor(window_positions)
-        candidate, fixed = _fixed_and_candidate(buf, pos_t, cfg.num_sink, cfg.num_local)
+        candidate, fixed_mask, fixed = _fixed_and_candidate(buf, pos_t, cfg.num_sink, cfg.num_local)
         if answer_pos in pos_idx:
             ai = pos_idx[answer_pos]
+            # "in the oracle top-k at B" means within the *full*
+            # deployed selection (sink+local+extra -- B includes
+            # sink+local per §4.1), not just the extra-ranked portion:
+            # a fact trivially inside the sink/local window is still
+            # visible under budget B, so check that too.
+            fact_in_fixed = bool(fixed_mask[0, ai, fact_span[0] : fact_span[1]].any().item())
             for b in cfg.needle_budgets:
                 extra = max(0, b - int(fixed[ai].item()))
                 vals, idx = torch.topk(
                     candidate[:, ai, :], k=min(extra, candidate.shape[-1]), dim=-1
                 )
-                in_topk = any(
+                in_topk = fact_in_fixed or any(
                     fact_span[0] <= int(ix) < fact_span[1]
                     for head_idx in idx
                     for ix in head_idx.tolist()
