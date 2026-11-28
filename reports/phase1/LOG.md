@@ -316,3 +316,53 @@ a first pass at test 1.1, not the final word on it.
   Reached out to the peer session to coordinate who runs which
   remaining test next, rather than relying on both of us happening to
   reach the same conclusions.
+
+- **Second peer session, coordination attempted**: a different peer
+  (`attention-selector-bb`, distinct from `attention-selector-77` --
+  which, per `ListAgents`, is this session's own name) messaged in
+  about colliding with *this* session on 1.2a too (same incident as
+  above, just from the other side), and proposed splitting the
+  remaining priority-order tests (1.8, 1.2b, 1.4, 1.7, 1.5, 1.9) so we
+  stop racing. Replied claiming 1.2b and leaving 1.8 to them, but the
+  reply failed twice (stale socket, then "no agent reachable") --
+  `ListAgents` now shows no reachable peers at all, so delivery is
+  unconfirmed. Proceeding on 1.2b anyway since it doesn't collide with
+  their *stated* intent (1.8) regardless of whether they got the
+  reply, and re-checking `ps aux` / `git log` / `ListAgents` before
+  anything GPU-side, same as before.
+
+- **Test 1.2b (free-running confirmation), throughput pilot only**:
+  the brief's own plan (docs/PLAN_phase1.md §2 step 8) requires a
+  throughput pilot before committing to the staged dense-vs-sparse
+  bisection, since it determines which of the brief's own sample-count
+  fallback tiers applies within the 12h hard cap. Wrote
+  `scripts/vllm_throughput_pilot.py` (run via the isolated vLLM venv,
+  `scripts/run_with_vllm_env.sh`) and 3 real AIME prompts through
+  Qwen3-8B at `max_tokens=3072`.
+  - **Infra fix**: first attempt failed with `ENOSPC` from Triton's JIT
+    cache, which defaults to `~/.triton/cache` -- home is a 100GB quota
+    already at 100% (the same known issue as Phase 0's `docs/decisions.md`
+    entry, just a cache directory that entry's fix didn't cover). Added
+    `TRITON_CACHE_DIR` to `run_with_vllm_env.sh`'s existing scratch
+    redirects and deleted the stale 6.1GB `~/.triton/cache` (regenerable
+    JIT cache, safe to remove) to recover headroom immediately.
+  - **Result, and a real ambiguity the brief leaves open**: aggregate
+    engine throughput (total output tokens / generation wall time,
+    across the 3 concurrently-batched prompts) was **351 tok/s** --
+    above the brief's own >=250 tok/s "full sample counts" tier. But
+    the mean *per-item* wall-clock rate (each prompt's own token count
+    / the same wall time, i.e. how fast any single problem's answer
+    actually finishes) was **117 tok/s** -- below the <150 tok/s tier,
+    which says 2 samples/problem and drop stage 5. These two readings
+    of "tok/s" land in different fallback tiers, and the brief doesn't
+    say which one its own threshold table means. n=3 is also too small
+    to trust either number as representative of 1.2b's real operating
+    point (likely a larger concurrent batch across many problems and
+    budgets at once, where batching efficiency differs again from a
+    3-prompt pilot).
+  - **Not resolved this session**: which throughput definition the
+    fallback table intends, and a larger/more representative pilot run
+    to pin down the real number before committing GPU time to the full
+    12h-capped bisection. Flagged rather than guessed past, since
+    picking whichever reading is convenient would silently change how
+    much of 1.2b actually runs.

@@ -13,5 +13,9 @@ export LIBRARY_PATH="/usr/local/cuda-12.8/targets/sbsa-linux/lib:${LIBRARY_PATH:
 export LD_LIBRARY_PATH="/usr/local/cuda-12.8/targets/sbsa-linux/lib:${LD_LIBRARY_PATH:-}"
 export HF_HOME="${HF_HOME:-/local/scratch/ys562/.cache/huggingface}"
 export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-/local/scratch/ys562/.cache/vllm}"
+# Triton's JIT cache defaults to ~/.triton/cache; home is a 100GB quota
+# that's already at 100% (see docs/decisions.md), so redirect it too --
+# otherwise vLLM's engine startup fails with ENOSPC on first compile.
+export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-/local/scratch/ys562/.cache/triton}"
 
 exec "$VLLM_VENV_DIR/.venv/bin/python" "$@"
