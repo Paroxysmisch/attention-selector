@@ -626,3 +626,56 @@ a first pass at test 1.1, not the final word on it.
     maximum, same caveat applies.
   - Saved to `reports/phase1/tables/cross_layer_overlap.json` /
     `_run.json`.
+
+- **Test 1.7 real run finished** (after one crash + fix, see commit
+  history): 20/20 traces (4 AIME control, 8 phase-switch, 8
+  multi-turn), 43,948 event-aligned rows, 8 needle-visibility records,
+  detectability probes at 3 horizons.
+  - **Event-aligned curves support the first half of P1.7**: non-local
+    mass and prompt mass both show a local bump right at offset 0 for
+    `thinking_end`/`answer_start` (non-local: 0.718 at offset 0 vs.
+    0.581-0.656 at neighboring offsets) and especially `fact_use`
+    (non-local: 0.787 at offset 0 vs. ~0.6-0.66 elsewhere; prompt mass:
+    0.617 at offset 0, higher than most neighbors) -- consistent with
+    "non-local and prompt mass spike at answer start."
+  - **Needle visibility -- genuinely positive, and not the trivial
+    explanation I checked for first**: the planted fact is in the
+    oracle top-k at *every* tested budget (512/1024/2048) in all 8
+    phase-switch traces. Checked whether this is trivial (fact inside
+    the always-included local window, same failure mode as test 1.5's
+    caveat) -- it isn't: the fact sits ~2,900 tokens before the end of
+    the prompt in a representative trace, far outside `num_local=128`.
+    So the oracle ranking is genuinely finding it, not just defaulting
+    to recency.
+  - **But the "steps before mass rises" calculation is miscalibrated,
+    not informative**: fact-span mass in the 256 steps before the
+    answer sits at ~0.001-0.003 in every trace -- an order of magnitude
+    below the 0.02 threshold this test chose (own addition, not
+    pre-registered), so `steps_before_answer_mass_rises` came back
+    `None` for all 8 traces. This reflects the threshold being
+    miscalibrated to the actual scale of the mass values, not evidence
+    that mass never rises before the answer -- recalibrating against
+    the observed ~1e-3 scale (e.g. 3-5x the pre-window median rather
+    than a fixed absolute value) is unresolved work, not a result.
+  - **Detectability probes don't clearly confirm P1.7's AUROC >= 0.8
+    claim**: 1-step-ahead AUROC is 0.716, 95% CI [0.583, 0.837] (n =
+    3,662). The point estimate falls short of 0.8, though the CI's
+    upper bound clears it -- genuinely borderline, not a clean
+    confirmation. 4-step (0.633) and 8-step (0.640) are both clearly
+    weaker, consistent with "detectability decays with horizon" even
+    though the qualitative "at least 1 step ahead" claim isn't cleanly
+    settled either way.
+  - **Known gap, not a bug**: `turn_boundary` event-aligned curves are
+    mostly NaN for entropy/k+_0.99/non-local/prompt mass. Pass A (the
+    cheap whole-trace OnlinePass) only samples the *decode* region
+    (`range(prompt_len, total_len, stride)`); multi-turn's turn
+    boundaries live inside the *prompt*, so there's no whole-trace row
+    to join against until the event window extends far enough into
+    decode (hence `d_t`/`r1` -- which Pass B *does* compute for
+    boundary windows regardless of prompt/decode -- have real values
+    while the Pass-A-sourced columns don't). Extending Pass A to
+    sample the prompt too (like `analyze_trace` in `concentration.py`
+    already does via `prompt_stride`) would close this; not done this
+    session.
+  - Saved to `reports/phase1/tables/phase_switch_dynamics.json` /
+    `_run.json`.
