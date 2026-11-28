@@ -16,19 +16,24 @@
 # measurements; this supersedes the earlier 150-250-tier/3-sample
 # entry, made before the length issue was caught.
 #
-# budgets: [2048, 1024] are the two base bisection stages (§5.1.2b
-# stage 2-3). The adaptive third stage (one bisection step toward 512
-# or 4096, depending on which of these is/isn't non-inferior) is
-# decided after seeing these two stages' results, not pre-committed
-# here -- run again with a single updated `budgets` entry once that
-# call is made, per the brief's own staged design.
+# budgets: [2048, 1024] (the two base stages) both failed non-
+# inferiority decisively (diff -19.2pp, 95% CI [-30.0,-9.6], margin
+# -5pp -- see reports/phase1/LOG.md). Per the brief's own bisection
+# rule ("if B=2048 is not non-inferior -> B=4096"), now testing 4096
+# instead of stopping or trying something below 1024.
+# run_dense_equivalence: true -- this stage was added to the code
+# after the B=2048/1024 job had already started, so it never ran;
+# this invocation is the first to reach it (resumable: completed
+# budget_2048/1024 pairs are skipped, only B=4096 + dense_equivalence
+# run fresh).
 model_hf_id: Qwen/Qwen3-8B
 max_new_tokens: 8192
 num_sink: 128
 num_local: 128
 num_samples_per_problem: 2
 batch_size: 16
-budgets: [2048, 1024]
+budgets: [4096]
+run_dense_equivalence: true
 
 datasets:
   aime:
