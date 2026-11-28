@@ -289,6 +289,33 @@ def run_free_running_job(
     stage_results: dict[str, Any] = {}
     stages_run: list[str] = []
 
+    if config.get("run_dense_equivalence", True) and time.monotonic() <= deadline:
+        # §4.1/§5.1.2b's engine-equivalence check: B=∞ through the HF
+        # oracle engine itself (not vLLM -- a different sampling
+        # implementation that won't match token-for-token regardless of
+        # seed, see docs/decisions.md), seed index 0 only, so it pairs
+        # token-for-token with every sparse budget's own seed-0 run for
+        # test 1.9's first-divergence statistics.
+        df = run_oracle_stage(
+            model,
+            tokenizer,
+            aime_items,
+            num_samples=1,
+            oracle_config=None,
+            run_dir=run_dir,
+            stage_name="dense_equivalence",
+            max_new_tokens=max_new_tokens,
+            batch_size=batch_size,
+            deadline=deadline,
+        )
+        scored = score_dataframe(df) if len(df) else df
+        if len(scored):
+            scored.to_parquet(run_dir / "dense_equivalence_scored.parquet")
+        stage_results["dense_equivalence_pass_rate"] = (
+            float(scored["correct"].mean()) if len(scored) else None
+        )
+        stages_run.append("dense_equivalence")
+
     for budget in budgets:
         if time.monotonic() > deadline:
             stage_results["hard_cap_hit_before"] = f"budget_{budget}"
