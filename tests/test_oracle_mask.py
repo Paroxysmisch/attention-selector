@@ -243,3 +243,151 @@ def test_dense_layer_bypasses_sparsification():
     dense_probs = torch.softmax(scores, dim=-1)
     dense_out = torch.einsum("bhqk,bhkd->bhqd", dense_probs, value.float()).transpose(1, 2)
     assert torch.allclose(out.float(), dense_out, atol=1e-4)
+
+
+# --- left-padded batch support (test 1.2b, §5.1.2b) ---------------------
+#
+# AIME prompts vary a lot in length (55-401 tokens, measured directly on
+# Qwen3-8B while building 1.2b); batching them for free-running
+# generation requires left-padding, which -- unless the engine is told
+# about it -- would (a) let a sequence attend to its own leading pad
+# tokens (nothing today excludes them) and (b) compute "sink = first
+# num_sink tokens" relative to the padded frame's position 0, which for
+# a short, heavily-padded sequence can be entirely padding rather than
+# real content. `key_valid`/`sink_offsets` fix both; these tests check
+# the padded behavior is correct and that leaving both at their default
+# (None) is bit-for-bit identical to every test above.
+
+
+def test_padding_aware_matches_unpadded_when_no_padding_present():
+    """key_valid=all-True, sink_offsets=0 must reproduce the exact same
+    allowed mask as the no-padding-info path (regression safety)."""
+    torch.manual_seed(3)
+    batch, num_q_heads, num_kv_heads, kv_len, head_dim = 2, 4, 2, 20, 8
+    num_kv_groups = num_q_heads // num_kv_heads
+    n_rows = 5
+    abs_positions = torch.tensor([10, 12, 14, 16, 19])
+
+    q = torch.randn(batch, num_q_heads, n_rows, head_dim)
+    k = torch.randn(batch, num_kv_heads, kv_len, head_dim)
+    k_exp = k.repeat_interleave(num_kv_groups, dim=1)
+    dense_probs = _dense_probs_from(q, k_exp, abs_positions)
+
+    cfg_plain = OracleMaskConfig(rule="topk", budget=6, num_sink=2, num_local=2)
+    plain = OracleMaskEngine(cfg_plain)._build_allowed_mask(
+        dense_probs, abs_positions, kv_len, num_q_heads, num_kv_groups
+    )
+
+    cfg_padded = OracleMaskConfig(
+        rule="topk",
+        budget=6,
+        num_sink=2,
+        num_local=2,
+        key_valid=torch.ones(batch, kv_len, dtype=torch.bool),
+        sink_offsets=torch.zeros(batch, dtype=torch.long),
+    )
+    padded = OracleMaskEngine(cfg_padded)._build_allowed_mask(
+        dense_probs, abs_positions, kv_len, num_q_heads, num_kv_groups
+    )
+    assert torch.equal(plain, padded)
+
+
+def test_padding_aware_never_selects_a_pad_token():
+    """One heavily-padded sequence (only the last 6 of 20 keys are real)
+    whose pad positions carry *huge* synthetic mass -- if padding
+    exclusion were broken, the pads would dominate the top-k selection.
+    They must never appear in `allowed` regardless."""
+    batch, num_q_heads, kv_len = 1, 2, 20
+    n_rows = 1
+    real_start = 14  # 14 leading pad positions, 6 real tokens [14, 20)
+    abs_positions = torch.tensor([kv_len - 1])  # last position is the query row
+
+    dense_probs = torch.zeros(batch, num_q_heads, n_rows, kv_len)
+    dense_probs[:, :, :, :real_start] = 10.0  # huge mass on the pad region
+    dense_probs[:, :, :, real_start:] = 1.0
+    dense_probs = dense_probs / dense_probs.sum(dim=-1, keepdim=True)
+
+    key_valid = torch.zeros(batch, kv_len, dtype=torch.bool)
+    key_valid[:, real_start:] = True
+    sink_offsets = torch.tensor([real_start])
+
+    cfg = OracleMaskConfig(
+        rule="topk",
+        budget=3,
+        num_sink=2,
+        num_local=2,
+        key_valid=key_valid,
+        sink_offsets=sink_offsets,
+    )
+    allowed = OracleMaskEngine(cfg)._build_allowed_mask(
+        dense_probs, abs_positions, kv_len, num_q_heads, num_kv_groups=1
+    )
+    assert not bool(allowed[:, :, :, :real_start].any().item())
+
+
+def test_padding_aware_sink_covers_first_real_tokens_not_frame_position_zero():
+    """sink_offsets shifts "first num_sink tokens" to be relative to each
+    sequence's own real content, not the padded frame's position 0."""
+    batch, num_q_heads, kv_len = 1, 1, 10
+    n_rows = 1
+    real_start = 4
+    abs_positions = torch.tensor([kv_len - 1])
+
+    dense_probs = torch.full((batch, num_q_heads, n_rows, kv_len), 1.0 / kv_len)
+    key_valid = torch.zeros(batch, kv_len, dtype=torch.bool)
+    key_valid[:, real_start:] = True
+    sink_offsets = torch.tensor([real_start])
+
+    cfg = OracleMaskConfig(
+        rule="none",  # sink+local only, easiest to inspect directly
+        num_sink=2,
+        num_local=0,
+        key_valid=key_valid,
+        sink_offsets=sink_offsets,
+    )
+    allowed = OracleMaskEngine(cfg)._build_allowed_mask(
+        dense_probs, abs_positions, kv_len, num_q_heads, num_kv_groups=1
+    )
+    selected = allowed[0, 0, 0, :].nonzero(as_tuple=True)[0].tolist()
+    # sink should be [real_start, real_start+2) = [4, 6), never the padded
+    # frame's [0, 2) (which is entirely pad and must be excluded).
+    assert 4 in selected and 5 in selected
+    assert 0 not in selected and 1 not in selected
+
+
+def test_padding_aware_attention_fn_output_ignores_pad_key_value_content():
+    """End-to-end through `_attention_fn`: corrupting the K/V tensors at
+    pad positions with extreme values must not change the output at all
+    -- if it did, the engine would be attending to padding."""
+    cfg_kwargs = dict(rule="topk", budget=4, num_sink=1, num_local=1)
+    batch, num_q_heads, num_kv_heads, head_dim = 1, 2, 2, 4
+    seq_len, kv_len = 1, 10
+    real_start = 6
+
+    torch.manual_seed(4)
+    query = torch.randn(batch, num_q_heads, seq_len, head_dim)
+    key = torch.randn(batch, num_kv_heads, kv_len, head_dim)
+    value = torch.randn(batch, num_kv_heads, kv_len, head_dim)
+
+    key_valid = torch.zeros(batch, kv_len, dtype=torch.bool)
+    key_valid[:, real_start:] = True
+    sink_offsets = torch.tensor([real_start])
+
+    cfg = OracleMaskConfig(**cfg_kwargs, key_valid=key_valid, sink_offsets=sink_offsets)  # type: ignore[arg-type]
+    module = _FakeModule(layer_idx=0)
+    out_a, _ = OracleMaskEngine(cfg)._attention_fn(module, query, key, value, attention_mask=None)  # type: ignore[arg-type]
+
+    key_corrupted = key.clone()
+    value_corrupted = value.clone()
+    key_corrupted[:, :, :real_start, :] = 1e4
+    value_corrupted[:, :, :real_start, :] = 1e4
+
+    engine_b = OracleMaskEngine(cfg)
+    out_b, _ = engine_b._attention_fn(
+        module,  # type: ignore[arg-type]
+        query,
+        key_corrupted,
+        value_corrupted,
+        attention_mask=None,
+    )
+    assert torch.allclose(out_a.float(), out_b.float(), atol=1e-5)

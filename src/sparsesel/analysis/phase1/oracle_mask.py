@@ -58,6 +58,21 @@ class OracleMaskConfig:
     query_chunk_size: int = 256
     step_budget_fn: Callable[[int], int] | None = None  # absolute pos -> budget override
     log_positions: frozenset[int] = frozenset()  # absolute positions to log diagnostics for
+    # Left-padded batched decode support (test 1.2b): both None (the
+    # default) preserves every pre-existing test's behavior exactly,
+    # since every mask computed below then has a leading size-1 batch
+    # dim that broadcasts transparently. When a batch mixes prompt
+    # lengths and gets left-padded for `generate()`, two things break
+    # without these: (1) pad tokens are otherwise never excluded from
+    # being attended to (nothing today looks at `attention_mask`), and
+    # (2) "sink = first `num_sink` tokens" means the padded frame's
+    # first `num_sink` *positions*, which for a short, heavily-padded
+    # sequence can be entirely padding rather than real content. Only
+    # `rule="topk"` honors these (`rule="topp"` is unused by 1.2b and
+    # left as-is -- its budget plumbing has a separate, pre-existing
+    # fixed-count inconsistency unrelated to padding, see `_topp_select`).
+    key_valid: Tensor | None = None  # (batch, kv_len) bool, True = real (non-pad) token
+    sink_offsets: Tensor | None = None  # (batch,) int, each sequence's leading pad count
 
 
 @dataclass
@@ -170,6 +185,9 @@ class OracleMaskEngine:
         scores = torch.einsum("bhqd,bhkd->bhqk", q_f, k_exp) * scale
         key_idx = torch.arange(kv_len, device=device).view(1, 1, 1, kv_len)
         causal_mask = key_idx > abs_positions.view(1, 1, -1, 1)
+        if cfg.key_valid is not None:
+            invalid_key = ~cfg.key_valid.to(device).view(batch, 1, 1, kv_len)
+            causal_mask = causal_mask | invalid_key  # broadcasts to (batch, 1, n_rows, kv_len)
         scores = scores.masked_fill(causal_mask, float("-inf"))
         dense_probs = torch.softmax(scores, dim=-1)
 
@@ -216,16 +234,26 @@ class OracleMaskEngine:
         device = dense_probs.device
         n_rows = abs_positions.shape[0]
 
-        key_idx = torch.arange(kv_len, device=device).view(1, -1)
-        pos = abs_positions.view(-1, 1)
-        sink_mask = key_idx < cfg.num_sink  # (n_rows, kv_len)
-        local_mask = (key_idx <= pos) & (key_idx > pos - cfg.num_local)
-        fixed_mask = sink_mask | local_mask  # always included
-        causal_visible = key_idx <= pos
+        key_idx = torch.arange(kv_len, device=device).view(1, 1, -1)  # (1, 1, kv_len)
+        pos = abs_positions.view(1, -1, 1)  # (1, n_rows, 1)
+        causal_visible = key_idx <= pos  # (1, n_rows, kv_len)
+
+        if cfg.sink_offsets is not None:
+            off = cfg.sink_offsets.to(device).view(batch, 1, 1)
+            sink_mask = (key_idx >= off) & (key_idx < off + cfg.num_sink)  # (batch, 1, kv_len)
+        else:
+            sink_mask = key_idx < cfg.num_sink  # (1, 1, kv_len)
+        local_mask = (key_idx <= pos) & (key_idx > pos - cfg.num_local)  # (1, n_rows, kv_len)
+        fixed_mask = sink_mask | local_mask  # broadcasts to (batch_or_1, n_rows, kv_len)
+
+        if cfg.key_valid is not None:
+            key_valid = cfg.key_valid.to(device).view(batch, 1, kv_len)
+            causal_visible = causal_visible & key_valid  # -> (batch, n_rows, kv_len)
+            fixed_mask = fixed_mask & key_valid  # never mark a pad token "fixed"
 
         if cfg.rule == "none":
             allowed = fixed_mask & causal_visible
-            return allowed.view(1, 1, n_rows, kv_len).expand(batch, num_q_heads, n_rows, kv_len)
+            return allowed.unsqueeze(1).expand(batch, num_q_heads, n_rows, kv_len)
 
         # rank candidates (excluding the fixed set) by probability mass.
         if cfg.granularity == "per_kv_head":
@@ -241,29 +269,33 @@ class OracleMaskEngine:
         else:
             rank_probs = dense_probs
 
-        candidate_probs = rank_probs.masked_fill(
-            fixed_mask.view(1, 1, n_rows, kv_len), 0.0
-        ).masked_fill(~causal_visible.view(1, 1, n_rows, kv_len), float("-inf"))
+        candidate_probs = rank_probs.masked_fill(fixed_mask.unsqueeze(1), 0.0).masked_fill(
+            ~causal_visible.unsqueeze(1), float("-inf")
+        )
 
-        fixed_count = fixed_mask.sum(dim=-1)  # (n_rows,)
+        fixed_count = fixed_mask.sum(dim=-1)  # (batch_or_1, n_rows)
 
         if cfg.rule == "topk":
-            extra_budget = torch.clamp(
-                torch.tensor(
-                    [self._budget_for(int(p.item())) for p in abs_positions], device=device
-                )
-                - fixed_count,
-                min=0,
-            )
+            base_budget = torch.tensor(
+                [self._budget_for(int(p.item())) for p in abs_positions], device=device
+            )  # (n_rows,)
+            extra_budget = torch.clamp(base_budget - fixed_count, min=0)  # (batch_or_1, n_rows)
             allowed = self._topk_select(candidate_probs, extra_budget, kv_len)
         elif cfg.rule == "topp":
+            if cfg.key_valid is not None or cfg.sink_offsets is not None:
+                raise NotImplementedError(
+                    "rule='topp' doesn't support key_valid/sink_offsets (padded batches) -- "
+                    "not needed by any current caller; see OracleMaskConfig's docstring."
+                )
             allowed = self._topp_select(candidate_probs, abs_positions, kv_len)
         else:  # pragma: no cover -- "dense" handled by caller before reaching here
             raise ValueError(f"unexpected rule for masking: {cfg.rule}")
 
-        return allowed | fixed_mask.view(1, 1, n_rows, kv_len)
+        return allowed | fixed_mask.unsqueeze(1)
 
     def _topk_select(self, candidate_probs: Tensor, extra_budget: Tensor, kv_len: int) -> Tensor:
+        """extra_budget: (n_rows,) in the unpadded case, (batch, n_rows)
+        when key_valid/sink_offsets made it batch-dependent."""
         device = candidate_probs.device
         max_k = int(extra_budget.max().item()) if extra_budget.numel() else 0
         max_k = min(max_k, kv_len)
@@ -273,7 +305,9 @@ class OracleMaskEngine:
             return allowed
         _, idx = torch.topk(candidate_probs, k=max_k, dim=-1)
         gathered = torch.gather(candidate_probs, -1, idx)
-        row_k = extra_budget.view(1, 1, -1, 1)
+        b = extra_budget.shape[0] if extra_budget.dim() > 1 else 1
+        n_rows = extra_budget.shape[-1]
+        row_k = extra_budget.view(b, 1, n_rows, 1)
         rank = torch.arange(max_k, device=device).view(1, 1, 1, -1)
         keep = (rank < row_k) & gathered.isfinite() & (gathered > 0)
         allowed.scatter_(-1, idx, keep)
