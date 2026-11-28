@@ -233,6 +233,27 @@ def p1_cross_layer_overlap_cmd(
     )
 
 
+@p1_app.command("free-running")
+def p1_free_running_cmd(
+    config: Path = typer.Option(Path("configs/phase1/free_running.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/free_running")),
+    hard_cap_hours: float = typer.Option(12.0),
+) -> None:
+    """Test 1.2b (§5.1.2b): free-running confirmation -- sweeps the
+    configured sparse budgets through the HF oracle engine, scored
+    against each problem's known answer. Resumable; stops starting new
+    generation waves once `hard_cap_hours` has elapsed. The dense vLLM
+    reference and its scoring are run separately (see
+    scripts/vllm_dense_reference.py and
+    sparsesel.analysis.phase1.free_running.load_vllm_completions)."""
+    import json
+
+    from sparsesel.analysis.phase1.free_running import run_free_running_job
+
+    results = run_free_running_job(config, run_dir, hard_cap_hours=hard_cap_hours)
+    typer.echo(json.dumps(results, indent=2))
+
+
 @p1_app.command("phase-switch-dynamics")
 def p1_phase_switch_dynamics_cmd(
     config: Path = typer.Option(Path("configs/phase1/phase_switch_dynamics.yaml")),

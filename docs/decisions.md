@@ -388,3 +388,29 @@ correction supersedes the earlier (wrong) throughput-pilot entry in
 -- the wrong engine for this gating decision, since vLLM only runs the
 ~0.5h dense *reference*, not the 12h-capped sparse stages this
 threshold actually gates.
+
+## Phase 1, test 1.2b: AIME 2024, not the brief's literal "AIME 2025"
+
+The brief's §5.1.2b text says "AIME 2025, 30 problems x 8 samples"
+specifically (likely to reduce contamination risk from the model
+having seen 2024 problems during training). Every other Phase 1 test
+that uses AIME (1.1, 1.2a, 1.3, 1.6, 1.8, 1.4, 1.5, 1.7) uses
+`math-ai/aime24`, not `math-ai/aime25` -- an existing, consistent
+choice already in place before this session started building 1.2b
+(Phase 0 had already registered `aime_2025`/`math-ai/aime25` in
+`configs/datasets.yaml`, so it was available and simply not used).
+
+Kept `aime24` for 1.2b too, rather than introducing a second AIME
+year into the phase, because test 1.9 explicitly needs to correlate
+test 1.2a's teacher-forced per-step KL with 1.2b's free-running
+divergence *on the same problems* ("reuse the single-step KL from
+1.2a... relate the first divergence step... to cumulative teacher-
+forced KL"). 1.2a's stored results are on aime24; using aime25 for
+1.2b would make that comparison apples-to-oranges for no benefit this
+project's design actually needs.
+
+Trade-off accepted: this doesn't reduce contamination risk the way
+the brief's choice would have. Flagged for the final REPORT.md's
+Setup/deviations section -- B* and the accuracy numbers from 1.2b
+should be read with "possible training-data familiarity with AIME24
+problems" as a caveat, same as 1.2a's results already are implicitly.

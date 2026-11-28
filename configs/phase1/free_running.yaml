@@ -1,0 +1,32 @@
+# Test 1.2b (free-running confirmation) run config (§5.1.2b /
+# docs/PLAN_phase1.md §2 step 8).
+#
+# aime24 (not the brief's literal "AIME 2025") -- see docs/decisions.md:
+# every other Phase 1 AIME test uses aime24, and test 1.9 needs to
+# correlate 1.2a's teacher-forced KL with 1.2b's free-running
+# divergence on the *same* problems.
+#
+# num_samples_per_problem=3, batch_size=16: the measured HF-oracle-
+# engine throughput (~205 tok/s at batch=16) lands in the brief's own
+# 150-250 tok/s tier -> 3 samples/problem, not the full planned count
+# (see docs/decisions.md's engine-speed entry for the measurement).
+#
+# budgets: [2048, 1024] are the two base bisection stages (§5.1.2b
+# stage 2-3). The adaptive third stage (one bisection step toward 512
+# or 4096, depending on which of these is/isn't non-inferior) is
+# decided after seeing these two stages' results, not pre-committed
+# here -- run again with a single updated `budgets` entry once that
+# call is made, per the brief's own staged design.
+model_hf_id: Qwen/Qwen3-8B
+max_new_tokens: 3072
+num_sink: 128
+num_local: 128
+num_samples_per_problem: 3
+batch_size: 16
+budgets: [2048, 1024]
+
+datasets:
+  aime:
+    hf_id: math-ai/aime24
+    revision: 83a7f387baaa524a8bda0022eac0541582297103
+    num_items: 30
