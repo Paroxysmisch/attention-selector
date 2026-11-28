@@ -190,6 +190,17 @@ class OracleMaskEngine:
             causal_mask = causal_mask | invalid_key  # broadcasts to (batch, 1, n_rows, kv_len)
         scores = scores.masked_fill(causal_mask, float("-inf"))
         dense_probs = torch.softmax(scores, dim=-1)
+        if cfg.key_valid is not None:
+            # a pad *query* row (only possible when key_valid is given --
+            # a left-padded batch) has every key masked (itself included,
+            # since it's invalid too), so softmax(-inf everywhere) is
+            # 0/0 = NaN. We never use that row's output, but NaN must
+            # not reach here anyway: once this row becomes a *key* at a
+            # later layer, `0 * NaN = NaN` corrupts every real row's
+            # attention output too, even though its weight there is
+            # exactly 0. Zeroing is safe and has no effect on any row
+            # that wasn't already all-masked.
+            dense_probs = torch.nan_to_num(dense_probs, nan=0.0)
 
         is_sparse_row = torch.ones(n_rows, dtype=torch.bool, device=device)
         if cfg.sparse_query_positions is not None:
@@ -210,6 +221,8 @@ class OracleMaskEngine:
 
         masked_scores = scores.masked_fill(~row_allowed, float("-inf"))
         sparse_probs = torch.softmax(masked_scores, dim=-1)
+        if cfg.key_valid is not None:
+            sparse_probs = torch.nan_to_num(sparse_probs, nan=0.0)
         chunk_out = torch.einsum("bhqk,bhkd->bhqd", sparse_probs, v_exp)
 
         if cfg.log_positions:

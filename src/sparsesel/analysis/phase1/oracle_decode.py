@@ -20,7 +20,7 @@ continuous-batching scheduler from scratch.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import torch
 from torch import Tensor
@@ -80,9 +80,19 @@ def batched_oracle_generate(
 
     generators = [make_generator(pid, sample_index, device="cpu") for pid in problem_ids]
 
+    # Left-pad-aware oracle masking (see oracle_mask.py / docs/decisions.md):
+    # sink_offsets is fixed at each sequence's own leading-pad count;
+    # key_valid starts as the prompt's padding mask and must be extended
+    # by one (always-real) column every decode step, since every newly
+    # generated token is real and kv_len grows -- done in-place on
+    # engine.config below rather than re-installing the engine each step.
+    left_pad_counts = (attention_mask == 0).sum(dim=1)
     engine: OracleMaskEngine | None = None
     if oracle_config is not None:
-        engine = OracleMaskEngine(oracle_config)
+        padded_config = replace(
+            oracle_config, key_valid=attention_mask.bool().clone(), sink_offsets=left_pad_counts
+        )
+        engine = OracleMaskEngine(padded_config)
         engine.install(model)
 
     eos_id: int = int(tokenizer.eos_token_id) if tokenizer.eos_token_id is not None else 0  # type: ignore[arg-type]
@@ -116,6 +126,8 @@ def batched_oracle_generate(
                 ],
                 dim=1,
             )
+            if engine is not None:
+                engine.config.key_valid = attention_mask.bool()
             out = model(
                 input_ids=next_token.unsqueeze(-1),
                 attention_mask=attention_mask,

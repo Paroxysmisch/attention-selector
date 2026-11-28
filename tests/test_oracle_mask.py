@@ -391,3 +391,38 @@ def test_padding_aware_attention_fn_output_ignores_pad_key_value_content():
         attention_mask=None,
     )
     assert torch.allclose(out_a.float(), out_b.float(), atol=1e-5)
+
+
+def test_padding_aware_pad_query_rows_never_produce_nan():
+    """A pad *query* row has every key masked (itself included, since
+    it's invalid too) -- softmax(-inf everywhere) is 0/0 = NaN. Caught
+    via a real multi-layer forward (test_oracle_decode.py), where the
+    NaN silently corrupted *every* row's output at later layers via
+    `0 * NaN = NaN` once the pad row's NaN output became a later
+    layer's K/V. Reproduced directly here at the single-layer level:
+    none of `_attention_fn`'s output may ever be NaN when some query
+    rows are themselves padding."""
+    batch, num_q_heads, num_kv_heads, head_dim = 1, 2, 2, 4
+    seq_len, kv_len = 10, 10
+    real_start = 6  # rows/keys [0, real_start) are padding
+
+    torch.manual_seed(5)
+    query = torch.randn(batch, num_q_heads, seq_len, head_dim)
+    key = torch.randn(batch, num_kv_heads, kv_len, head_dim)
+    value = torch.randn(batch, num_kv_heads, kv_len, head_dim)
+
+    key_valid = torch.zeros(batch, kv_len, dtype=torch.bool)
+    key_valid[:, real_start:] = True
+    sink_offsets = torch.tensor([real_start])
+
+    cfg = OracleMaskConfig(
+        rule="topk",
+        budget=4,
+        num_sink=1,
+        num_local=1,
+        key_valid=key_valid,
+        sink_offsets=sink_offsets,
+    )
+    module = _FakeModule(layer_idx=0)
+    out, _ = OracleMaskEngine(cfg)._attention_fn(module, query, key, value, attention_mask=None)  # type: ignore[arg-type]
+    assert not torch.isnan(out).any()
