@@ -1,0 +1,49 @@
+{
+  "git_sha": "b7096b7bbbae2400b53a9b8aeed8591ea81128e7",
+  "config": {
+    "model_hf_id": "Qwen/Qwen3-8B",
+    "max_new_tokens": 3072,
+    "budget": 1024,
+    "num_sink": 128,
+    "num_local": 128,
+    "decode_stride": 256,
+    "datasets": {
+      "aime": {
+        "hf_id": "math-ai/aime24",
+        "revision": "83a7f387baaa524a8bda0022eac0541582297103",
+        "num_items": 8
+      },
+      "gpqa": {
+        "hf_id": "Idavidrein/gpqa",
+        "revision": "83022cefff930aea54f654c0b282e74b9eeda5c6",
+        "num_items": 4
+      },
+      "ruler": {
+        "num_items": 4,
+        "target_tokens": 3072
+      },
+      "phase_switch": {
+        "num_items": 4,
+        "target_tokens": 3072
+      }
+    }
+  },
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "transformers": "4.55.4",
+    "pandas": "2.3.3",
+    "numpy": "2.0.2"
+  },
+  "hardware": {
+    "cuda_available": true,
+    "gpu_name": "NVIDIA GH200 480GB",
+    "gpu_total_mem_gib": 95.0
+  },
+  "timings_s": {
+    "load_model": 2.8386395749403164,
+    "build_items": 2.0252322369487956,
+    "generate_and_analyze": 2158.4642571789445,
+    "aggregate": 0.10467797005549073
+  },
+  "wall_clock_unix": 1795832320.4079647
+}

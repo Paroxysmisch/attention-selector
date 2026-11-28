@@ -586,3 +586,43 @@ a first pass at test 1.1, not the final word on it.
   - Saved to `reports/phase1/tables/temporal_stability.json` /
     `_run.json`. Full per-layer R(Δ) curves in that file; not every
     number is repeated here.
+
+- **Test 1.5 real run finished**: 20/20 traces (8 AIME, 4 GPQA, 4
+  RULER, 4 phase-switch), 286,416 cross-layer rows + 254,592
+  within-layer rows. Used the fixed selection-mask code (committed
+  just before this run).
+  - **Cross-layer recall is high almost everywhere, not just within
+    blocks**: median recall excluding the diagonal is 0.995, with a
+    *minimum* of 0.921 across all 36×35 off-diagonal layer pairs.
+    `mean_recall_to_other_layers` is 0.991 for the first two layers and
+    0.992 for the last sixth -- essentially identical, not the
+    asymmetry P1.5 predicted.
+  - **Important interpretive caveat, not a new bug**: budget=1024 with
+    sink=128+local=128 fixed means the always-included fixed region is
+    *identical in position* across every layer (same sink/local
+    convention everywhere); if that fixed region alone already
+    captures most attention mass at this budget (plausible and
+    consistent with 1.1/1.3's concentration findings), then high
+    cross-layer recall partly reflects "every layer's selection
+    trivially shares the same dominant sink+local component," not
+    necessarily "layer ℓ's *learned/retrieval* selection genuinely
+    transfers to layer ℓ'." The brief's literal request (plain mass
+    recall of the full selection) is answered faithfully, but a
+    sharper test -- recall of just the "extra" top-k portion,
+    excluding sink+local, matching how test 1.4 scoped R(Δ) -- would
+    separate these two explanations and is not yet done.
+  - **Against P1.5** ("contiguous blocks of middle layers have mutual
+    recall >= 0.9; first 2 and last few layers poorly covered"):
+    the >= 0.9 threshold is cleared almost everywhere (not just
+    contiguous middle blocks), so the letter of the first clause holds
+    trivially; the second clause (first/last layers poorly covered) is
+    **refuted** -- coverage is uniformly high there too. Given the
+    caveat above, the honest read is "this metric, as defined, doesn't
+    discriminate layers the way the prediction expected" rather than
+    "every layer's selection is equally useful everywhere."
+  - **Within-layer coverage** (how well a KV group's/the layer union's
+    selection covers each individual query head): overall median
+    0.998 (kv-group) / 1.000 (union) -- also saturated near the
+    maximum, same caveat applies.
+  - Saved to `reports/phase1/tables/cross_layer_overlap.json` /
+    `_run.json`.
