@@ -366,3 +366,114 @@ a first pass at test 1.1, not the final word on it.
     12h-capped bisection. Flagged rather than guessed past, since
     picking whichever reading is convenient would silently change how
     much of 1.2b actually runs.
+
+- **Coordination check before 1.8**: re-ran `ListAgents` before writing
+  this up -- no peer session is reachable (this session is now named
+  `attention-selector-ee`; neither `attention-selector-77` nor
+  `attention-selector-bb` from the notes above are listed). Checked
+  disk for any sign the peer already did 1.8 independently (a
+  differently-named run directory, extra commits on any branch,
+  `git log --all`) -- found none; `git log --all --oneline` shows a
+  single linear history with no peer commits beyond what's already in
+  this journal. Worth flagging plainly: an earlier entry above records
+  *this session's own lineage* claiming 1.2b and explicitly leaving 1.8
+  to the peer, and 1.8 got built and run anyway (below) before this
+  check happened. No duplicate was found, and the 12h-capped 1.2b is
+  still the next thing this session owes per that commitment, but if
+  the peer resurfaces having also done 1.8, the two results need
+  reconciling rather than silently picking one.
+
+- **Test 1.8 (layer sensitivity)**: built
+  `analysis/phase1/layer_sensitivity.py` -- per layer ℓ, two signals at
+  sampled decode positions (stride 128) on real Qwen3-8B traces: (a)
+  ablation KL, sparsifying only layer ℓ (oracle top-k per KV head,
+  sink 128 + local 128 + top-k, `single_step` mode so only the sampled
+  positions pay the sparse cost) against the fully-dense next-token
+  distribution; (b) a gradient-norm proxy, `‖∂logp(target)/∂attn_out_ℓ‖`
+  at the same positions, from one backward pass per trace covering all
+  36 layers at once.
+  - **Real OOM, and why the obvious fix (`retain_grad` + `.backward()`)
+    doesn't work under the fix**: the first real run crashed --
+    `CUDA out of memory`, this process alone holding ~75 GiB on a 95 GiB
+    GPU, during the backward pass. An un-checkpointed backward through
+    all 36 layers of an 8B model at ~3.2K tokens stores every layer's
+    intermediate activations at once; that's the actual cost, not the
+    36 small retained tensors. Fixed with `model.gradient_checkpointing_enable()`
+    (recompute activations during backward instead of storing them) --
+    but checkpointing recomputes each layer's forward *inside* the
+    backward pass, so a tensor reference captured during the original
+    (checkpointed, no-grad) forward is a dead end: it never has
+    `requires_grad=True`, and `torch.autograd.grad` on it fails with
+    "does not require grad". Switched to a `register_hook` on each
+    layer's attention output, attached unconditionally inside the
+    attention function itself (guarded by `out.requires_grad`) -- this
+    attaches correctly to whichever of the two calls (original or
+    recompute) actually ends up wired into the real backward graph,
+    regardless of which one that is. Also froze every model parameter
+    (`requires_grad_(False)`) for the duration: gradient still flows
+    backward through the frozen weight matrices to the activations the
+    hooks care about (the chain rule doesn't need `W` itself to require
+    grad), but autograd never allocates the ~16 GiB of per-parameter
+    `.grad` buffers a plain `loss.backward()` would -- this test only
+    ever wanted activation gradients. Peak memory after the fix: ~18
+    GiB, comfortably under budget; verified in a 2nd Qwen3-1.7B pilot
+    before trusting it on the real 8B run (3 unit tests pass,
+    `tests/test_layer_sensitivity.py`).
+  - **Real run**: Qwen3-8B, 15 traces (5 AIME, 5 GPQA, 5 RULER,
+    ~3.0-6.0K tokens each), B = 1024 (sink 128 + local 128 + 768 top-k),
+    decode_stride = 128, all 36 layers. 25,920 rows. Took ~32 minutes
+    (`generate_and_analyze`), well under the ~2h estimate in
+    `docs/PLAN_phase1.md` §2.
+  - **Finding 1 -- the ablation-KL metric gave essentially no signal at
+    this budget**: median per-layer KL ranges only from 1.6e-7 to
+    4.8e-7 across all 36 layers (layer 16 is nominally the max, at
+    4.8e-7, but that's indistinguishable from noise next to layers 2
+    orders of magnitude away showing 2-3e-7). Sparsifying any single
+    layer out of 36, with the other 35 left fully dense, barely moves
+    the output distribution at B = 1024 on a ~3-6K token context --
+    plausible, since B = 1024 (sink+local+top-k) is a generous fraction
+    of these sequence lengths, and 35 dense layers either side can
+    absorb a single layer's error. This means the per-layer ablation
+    sweep, as configured, cannot address P1.8 at all: there's no
+    detectable per-layer ordering to compare against the prediction.
+    Testing tighter budgets (256-512) or longer traces before drawing
+    any conclusion from this metric is unresolved work, not a result.
+  - **Finding 2 -- the gradient-norm proxy gives a clear, monotonic
+    signal, and it is *not* a middle-layer peak**: median grad-norm
+    falls essentially monotonically from layer 0 (2.24e-3) down to layer
+    35 (2.82e-6) -- a ~800x range over the depth of the network, with
+    no middle bump anywhere (layer 16's value, 5.16e-4, sits exactly
+    where monotonic decay from layer 0 predicts, not elevated). Region
+    means: first-two-layers 1.87e-3, middle-third 3.87e-4, last-sixth
+    8.0e-6 -- strictly decreasing, not peaked.
+  - **Finding 3 -- the two signals disagree, including in sign**:
+    Spearman correlation between the per-layer median ablation-KL and
+    grad-norm series across all 36 layers is **-0.28** (weak, and
+    *negative*). The brief asks this test to check "how well the proxy
+    agrees with the perturbation estimate," flagging that Phase 5 may
+    rely on the cheap proxy if it does; here it doesn't agree at all,
+    though this is confounded by Finding 1 -- the ablation-KL series
+    this is being compared against is itself mostly noise, so a low
+    correlation may just reflect that the perturbation side of the
+    comparison has no real signal to correlate with, not that the two
+    mechanisms genuinely disagree. Re-running ablation-KL at a tighter
+    budget before trusting this correlation number is the same
+    unresolved work as Finding 1.
+  - **Against P1.8** ("sensitivity peaks in the middle layers; layers
+    0-1 are sensitive but already dense in practice; the last layers
+    are insensitive"): **partially refuted, on the one metric that has
+    signal**. The grad-norm proxy confirms "layers 0-1 are sensitive"
+    and "the last layers are insensitive" but clearly refutes "peaks in
+    the middle" -- the actual profile is monotonic decay from layer 0,
+    i.e. sensitivity is highest at the very front and never recovers,
+    let alone bumps up mid-network. The ablation-KL metric, the one the
+    brief treats as the ground truth the proxy should agree with,
+    produced no usable signal at B = 1024 and so cannot confirm or
+    refute the prediction on its own terms.
+  - **Caveat, consistent with every other test so far**: no
+    cluster-bootstrap CI over traces computed for either metric yet
+    (§4 of the brief requires this for confirmatory claims); the
+    numbers above are point medians/means across 15 traces and 36
+    layers, same level of rigor as the other write-ups in this journal.
+    Filling this in, along with the tighter-budget ablation-KL rerun,
+    is work for the final `REPORT.md` pass rather than this entry.

@@ -54,10 +54,26 @@ ATTN_GRAD_FN_NAME = "sparsesel_attn_grad_capture"
 
 @dataclass
 class AttnOutputGradCapture:
-    """Dense passthrough that tags each layer's attention output with
-    `.retain_grad()` so gradients survive a later `loss.backward()`."""
+    """Dense passthrough that registers a backward hook on each
+    layer's attention output to capture its gradient directly into
+    `self.grads`, rather than stashing the tensor itself.
 
-    outputs: dict[int, Tensor] = field(default_factory=dict)
+    This has to be a hook, not a stashed reference read after
+    `backward()`: with gradient checkpointing active (required here,
+    see `compute_grad_sensitivity`), the forward pass that computes
+    `loss` runs each checkpointed layer *without* building a graph (to
+    avoid storing activations), so the tensor `_attention_fn` returns
+    during that pass never has `requires_grad=True` and holding onto
+    it is useless. Checkpointing recomputes each layer's forward a
+    second time, with grad tracking, from inside the backward pass
+    itself -- `_attention_fn` runs again at that point, and *that*
+    call's output does require grad. Registering the hook
+    unconditionally inside `_attention_fn` (guarded by
+    `requires_grad`) means it attaches to whichever call actually ends
+    up wired into the backward graph, regardless of which of the two
+    calls that is."""
+
+    grads: dict[int, Tensor] = field(default_factory=dict)
     _registered_name: str | None = None
 
     def _attention_fn(
@@ -84,8 +100,8 @@ class AttnOutputGradCapture:
             is_causal=is_causal,
             **kwargs,
         )
-        out.retain_grad()
-        self.outputs[layer_idx] = out
+        if out.requires_grad:
+            out.register_hook(lambda grad, li=layer_idx: self.grads.__setitem__(li, grad))
         return out, None
 
     def install(self, model) -> None:
@@ -176,6 +192,15 @@ def compute_grad_sensitivity(
     positions: list[int],
     layers: list[int],
 ) -> list[SensitivityRow]:
+    """One dense forward + one `torch.autograd.grad` call per trace.
+    Gradient checkpointing is required here, not optional: an
+    un-checkpointed backward through all 36 layers of an 8B-param model
+    at ~3K tokens stores every layer's intermediate activations at once
+    and reliably OOMs on a 95 GiB GPU (measured -- see
+    reports/phase1/LOG.md). Qwen3-8B has `attention_dropout=0.0` and no
+    other dropout, so `model.train()` (needed for HF's gradient-
+    checkpointing path to actually trigger) changes nothing numerically
+    versus `model.eval()`."""
     input_ids = trace.input_ids.to(model.device)
     pos_tensor = torch.tensor(positions, dtype=torch.long, device=model.device)
     # cross-entropy needs an actual next token, so drop any sampled
@@ -187,24 +212,47 @@ def compute_grad_sensitivity(
 
     capture = AttnOutputGradCapture()
     capture.install(model)
+    was_training = model.training
+    # Freezing every parameter (requires_grad=False) before this
+    # backward is what keeps it cheap: gradient still flows backward
+    # through the weight matrices to the activations the hooks care
+    # about (the chain rule doesn't need W itself to require grad for
+    # that), but autograd never allocates the ~16 GiB of per-parameter
+    # `.grad` buffers a normal `loss.backward()` would -- this test
+    # only ever wants activation gradients, never parameter ones.
+    param_requires_grad = [(p, p.requires_grad) for p in model.parameters()]
+    for p, _ in param_requires_grad:
+        p.requires_grad_(False)
+    model.gradient_checkpointing_enable()
+    model.train()
+    # the embedding layer's output has requires_grad=False by default
+    # (no params upstream of it need gradients for ordinary training);
+    # without this, the whole graph has no tensor requiring grad at
+    # all once parameters are frozen above, and backward() has
+    # nothing to differentiate.
+    model.enable_input_require_grads()
     try:
         logits = model(input_ids, use_cache=False).logits[0]
         selected_logits = logits[pos_tensor].float()
         targets = input_ids[0, target_positions]
         loss = torch.nn.functional.cross_entropy(selected_logits, targets)
-        model.zero_grad(set_to_none=True)
         loss.backward()
     finally:
         capture.uninstall(model)
+        model.gradient_checkpointing_disable()
+        model.disable_input_require_grads()
+        model.train(was_training)
+        for p, orig in param_requires_grad:
+            p.requires_grad_(orig)
 
     rows: list[SensitivityRow] = []
     pos_cpu = pos_tensor.cpu()
     for layer in layers:
-        out = capture.outputs.get(layer)
-        if out is None or out.grad is None:
+        g_full = capture.grads.get(layer)
+        if g_full is None:
             grad_norms = [0.0] * len(valid_positions)
         else:
-            g = out.grad[0, pos_cpu]  # (n_valid, heads, head_dim)
+            g = g_full[0, pos_cpu]  # (n_valid, heads, head_dim)
             grad_norms = g.float().flatten(1).norm(dim=-1).tolist()
         for pos, gn in zip(valid_positions, grad_norms, strict=False):
             rows.append(
@@ -218,8 +266,7 @@ def compute_grad_sensitivity(
                 )
             )
 
-    capture.outputs.clear()
-    model.zero_grad(set_to_none=True)
+    capture.grads.clear()
     torch.cuda.empty_cache()
     return rows
 
