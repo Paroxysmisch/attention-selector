@@ -698,3 +698,42 @@ a first pass at test 1.1, not the final word on it.
   compile/graph changes: ~205 tok/s lands in the brief's 150-250 tok/s
   tier, so 1.2b runs at **3 samples per problem**, not the full planned
   count. This supersedes the earlier vLLM-based pilot entry.
+
+- **Test 1.2b real run: B=2048 and B=1024 stages finished, both clearly
+  non-inferior-FAILING**: 30 AIME24 problems x 2 samples each, HF
+  oracle engine, 4.58h for both stages combined. Dense reference
+  (vLLM, 30 x 8 samples, `max_new_tokens=8192` after the fix above):
+  pass@1 = **25.8%** (62/240; notably, 100% of the samples that
+  actually finished naturally were correct -- the dense pass rate is
+  essentially its finish rate).
+  - **B=2048**: pass@1 = 6.67% (4/60). **B=1024**: pass@1 = 6.67%
+    (4/60, different 4). Paired cluster bootstrap over problems
+    (margin -5pp, 2000 resamples): diff = **-19.2 points**, 95% CI
+    **[-30.0, -9.6]** for both budgets -- entirely below the margin,
+    **not non-inferior**, decisively (not a borderline call).
+  - **The real story isn't mainly truncation**: finish rates
+    (hit_eos) are actually comparable to dense -- 26.7% (B=2048),
+    21.7% (B=1024) vs. dense's 25.8%. What differs enormously is
+    accuracy *conditional on finishing*: dense is 100% correct among
+    its 62 finished samples; B=2048 is only 25% correct among its 16
+    finished samples, B=1024 only 31% among its 13. Sparsity at these
+    budgets isn't mainly causing the model to run out of budget
+    more -- it's corrupting the reasoning enough that even completed
+    derivations usually land on the wrong answer. That's a more
+    striking and more concerning result than a truncation artifact
+    would be, though the finished-sample counts (13-16) are small
+    enough that the 25-31% figures themselves carry real uncertainty.
+  - **Per the brief's own bisection rule** ("if B=2048 is not
+    non-inferior -> B=4096"): proceeding to test B=4096 next, not
+    stopping at B=1024 as the lower-budget stage the brief's base
+    plan would otherwise have tried next. Config updated (`budgets:
+    [4096]`), launching now. Elapsed so far against the 12h cap this
+    session is tracking manually across invocations (the scheduler's
+    own deadline resets per process launch): ~4.6h used, ~7.4h
+    notionally remaining for B=4096 plus whatever else fits.
+  - **Not yet run**: the B=∞ HF-oracle-engine equivalence check
+    (needed for test 1.9's first-divergence statistics, and for
+    §5.1.2b's own "check HF-oracle-dense against vLLM-dense" step) --
+    added to the scheduler after this job had already started (see
+    the dense_equivalence commit), so this run never reached it.
+    Queued for after B=4096, time permitting.

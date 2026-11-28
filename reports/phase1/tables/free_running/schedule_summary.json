@@ -1,0 +1,11 @@
+{
+  "stages_run": [
+    "budget_2048",
+    "budget_1024"
+  ],
+  "elapsed_hours": 4.578500205609146,
+  "results": {
+    "budget_2048_pass_rate": 0.06666666666666667,
+    "budget_1024_pass_rate": 0.06666666666666667
+  }
+}
