@@ -47,9 +47,8 @@ def test_compute_r_delta_identical_distribution_gives_r_equal_one():
     for delta, r in out.items():
         valid = r[~torch.isnan(r)]
         assert valid.numel() > 0, f"delta={delta} produced no valid rows"
-        assert torch.allclose(
-            valid, torch.ones_like(valid), atol=1e-3
-        ), f"delta={delta}: expected R~=1 for a frozen distribution, got {valid}"
+        msg = f"delta={delta}: expected R~=1 for a frozen distribution, got {valid}"
+        assert torch.allclose(valid, torch.ones_like(valid), atol=1e-3), msg
 
 
 def test_compute_r_delta_shifted_mass_gives_low_r():

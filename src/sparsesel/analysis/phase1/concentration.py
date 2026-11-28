@@ -58,8 +58,33 @@ def generate_trace(
     max_new_tokens: int,
     temperature: float = 0.6,
     top_p: float = 0.95,
+    top_k: int = 20,
+    use_chat_template: bool = True,
 ) -> GeneratedTrace:
-    inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
+    """temperature/top_p/top_k default to the model card's recommended
+    settings for Qwen3 thinking mode (brief §4.2). `use_chat_template`
+    defaults to True: wraps `prompt` as a user turn via the tokenizer's
+    chat template with `enable_thinking=True` (Qwen3's default --
+    thinking is something the model generates itself as part of its
+    own output, not pre-inserted by the template; passing
+    `enable_thinking=False` would instead *force* an empty
+    `<think>\\n\\n</think>` into the prompt). See docs/decisions.md for
+    why this flag exists and defaults to True only as of test 1.7 --
+    every earlier Phase 1 test (1.1, 1.2a, 1.3, 1.6, 1.8, 1.4) called
+    this function before the chat-template gap was caught, so those
+    traces are raw-text completions, not real chat/thinking turns."""
+    if use_chat_template:
+        rendered = tokenizer.apply_chat_template(
+            [{"role": "user", "content": prompt}],
+            tokenize=False,
+            add_generation_prompt=True,
+            enable_thinking=True,
+        )
+        # the rendered string already carries <|im_start|> etc.; adding
+        # the tokenizer's own special tokens on top would double them up.
+        inputs = tokenizer(rendered, return_tensors="pt", add_special_tokens=False).to(model.device)
+    else:
+        inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
     prompt_len = inputs["input_ids"].shape[1]
     with torch.no_grad():
         out = model.generate(
@@ -68,6 +93,7 @@ def generate_trace(
             do_sample=True,
             temperature=temperature,
             top_p=top_p,
+            top_k=top_k,
             pad_token_id=tokenizer.eos_token_id,
         )
     return GeneratedTrace(

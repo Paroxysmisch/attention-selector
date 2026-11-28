@@ -260,3 +260,61 @@ elsewhere in the tree (`git check-ignore -v <path>` on a few source
 files is a cheap sanity check) -- and don't trust a clean `ruff check`
 as proof that gitignored-but-intended-to-be-tracked files were ever
 inspected.
+
+## Phase 1: `generate_trace` never applied the chat template or `top_k` (found while building test 1.7)
+
+**What happened**: `concentration.py::generate_trace` -- the one
+function every Phase 1 test on Qwen3-8B uses to produce its traces --
+tokenized the raw prompt string directly (`tokenizer(prompt, ...)`)
+and called `model.generate(temperature=..., top_p=..., do_sample=True)`
+with no `top_k`. Two real gaps against the brief's own requirements:
+
+1. **No chat template.** The brief's Models section says "Qwen3-8B
+   (thinking mode): primary, used for every test." Thinking mode is
+   gated by Qwen3's chat template (`apply_chat_template(...,
+   enable_thinking=True)`, the default) -- a raw-text completion of a
+   bare math problem string is not a chat turn at all, and nothing
+   about it guarantees the model produces a `<think>...</think>` block
+   or reasons the way an instruct turn would.
+2. **No `top_k`.** The brief's §4.2 explicitly says "Use the model
+   card's recommended sampling settings: for Qwen3 thinking mode,
+   temperature 0.6, top-p 0.95, top-k 20 -- verify these." `top_k` was
+   silently never passed, so every generation ran at HF's default
+   `top_k` (50) instead of the specified 20.
+
+**Why this was missed for 6 tests**: every test from 1.1 through 1.8
+reused `generate_trace` unchanged, and nothing in the pipeline checked
+the actual rendered prompt text against the brief's stated setup --
+the gap was only caught while building test 1.7, which needed to find
+the `</think>` boundary and went looking for how thinking mode was
+actually being triggered.
+
+**Affected**: tests 1.1, 1.2a, 1.3, 1.6, 1.8, 1.4 (every Qwen3-8B trace
+generated before this fix) used raw-text completions at `top_k=50`,
+not chat-template thinking-mode turns at `top_k=20`. This is a real
+fidelity gap against the brief's stated primary setup, not a cosmetic
+one -- whether it's a *material* one (whether the raw completions
+still produced long, structured, CoT-like reasoning in practice) is
+not yet verified; the `total_len` figures logged for every trace so
+far (consistently near the `max_new_tokens` cap, e.g. 1.8's AIME
+traces at ~3150-3418 tokens against a 3072 budget) are at least weak
+evidence the model kept generating at length rather than giving a
+short direct answer, but that is not the same as confirming `<think>`
+tags and genuine chat-turn behavior were present.
+
+**Fix**: `generate_trace` now defaults to `use_chat_template=True`
+(renders the prompt as a user turn via `apply_chat_template(...,
+enable_thinking=True)`, Qwen3's default -- thinking is something the
+model generates itself, not pre-inserted by the template) and takes an
+explicit `top_k=20` parameter, passed through to `generate()`. Every
+test from 1.7 onward uses the fixed version.
+
+**Not resolved this session**: whether to retroactively re-run tests
+1.1/1.2a/1.3/1.6/1.8/1.4 under the corrected setup. This is a real
+GPU-cost decision (6 tests' worth of generation), not a quick fix, so
+it is flagged here and in `reports/phase1/LOG.md` rather than decided
+unilaterally. The REPORT.md's Setup section must disclose this
+regardless of what's decided -- per the brief's own "report what
+contradicts, don't absorb silently" standard, a methodological
+fidelity gap across most of the phase's completed tests is exactly the
+kind of thing to surface prominently, not bury.

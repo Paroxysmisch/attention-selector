@@ -477,3 +477,74 @@ a first pass at test 1.1, not the final word on it.
     layers, same level of rigor as the other write-ups in this journal.
     Filling this in, along with the tighter-budget ablation-KL rerun,
     is work for the final `REPORT.md` pass rather than this entry.
+
+- **Continuing autonomously per user instruction** ("work on everything
+  here one-by-one, don't stop, commit regularly"). Re-checked
+  `ListAgents` before every GPU-touching step below; no peer session
+  reachable throughout. Order followed `docs/PLAN_phase1.md` §2's
+  actual execution order (1.4, 1.5 next, *not* the §6 priority-if-cut
+  list I'd mis-cited as "next" earlier -- that list is for triage under
+  time pressure, not the normal execution order, and 1.4/1.5 come
+  before 1.2b/1.9 in §2 regardless).
+
+- **Test 1.4 (temporal stability)**: built `analysis/phase1/
+  temporal_stability.py` -- reuse recall R(Δ) of the oracle top-k set
+  across consecutive decode steps (method detailed in the commit
+  message; see `git log`). CPU unit tests (frozen distribution -> R~=1,
+  mass moved outside the old set -> R~=0) and a Qwen3-1.7B GPU pilot
+  pass. Also discovered `_build_items` never supported Phase 0's
+  existing `multiturn` dataset -- added it, since 1.4 is the first test
+  that needs the "5 multi-turn" slice the brief's own dataset mix
+  calls for. Launched the real Qwen3-8B job (20 traces: 10 AIME, 5
+  phase-switch, 5 multi-turn) in the background; ran clean the whole
+  time, no OOM (unlike 1.8's first attempt) -- this test's memory
+  design (dense positions, layer *subset*) never needed gradient
+  checkpointing in the first place.
+
+- **Test 1.5 (cross-layer/head overlap)**: built `analysis/phase1/
+  cross_layer_overlap.py` while 1.4's job ran in the background (GPU is
+  single and already busy, so this was CPU-only authoring + CPU unit
+  tests; the GPU pilot and real run are queued behind 1.4). Per-KV-head
+  top-k sets plus their layer-wide union ("LessIsMore-style" per the
+  brief), cross-layer mass-recall matrix R[l,l'], within-layer
+  per-query-head coverage. CPU tests pass (identical layers -> full
+  recall, disjoint layers -> ~0 recall, block-radius aggregation); GPU
+  pilot deferred until the GPU is free.
+
+- **Real methodological gap found while starting test 1.7, affects 6
+  already-completed tests**: `generate_trace` (used by every Qwen3-8B
+  test so far: 1.1, 1.2a, 1.3, 1.6, 1.8, 1.4) never applied Qwen3's chat
+  template and never passed `top_k`. Concretely: it tokenized the raw
+  prompt string directly and called `generate()` with only
+  `temperature`/`top_p`, so every trace generated so far was a raw-text
+  completion at HF's default `top_k=50` -- not the brief's stated
+  "Qwen3-8B (thinking mode)" primary setup, and not the model card's
+  recommended `top_k=20` the brief's §4.2 explicitly asks to "verify".
+  Full detail, including why this stayed uncaught for 6 tests, is in
+  `docs/decisions.md`. **Fixed going forward**: `generate_trace` now
+  defaults to rendering the prompt through `apply_chat_template(...,
+  enable_thinking=True)` (Qwen3's default -- the model generates the
+  `<think>` block itself, the template doesn't pre-insert one) and
+  takes an explicit `top_k=20`. Every test from 1.7 onward uses the
+  corrected version.
+  - **Not yet verified**: whether the raw completions already run
+    (1.1/1.2a/1.3/1.6/1.8/1.4) actually produced `<think>`-less,
+    non-chat-turn text that behaves materially differently from a real
+    thinking-mode turn, or whether Qwen3-8B's SFT/RL training biases it
+    toward long structured reasoning regardless of exact prompt
+    formatting. The one piece of evidence so far is circumstantial:
+    every logged `total_len` across all 6 tests landed near the
+    `max_new_tokens` cap (e.g. 1.8's AIME traces: ~3150-3418 tokens
+    against a 3072 budget), consistent with genuinely long generation
+    rather than a short direct answer, but that doesn't confirm
+    `<think>` tags or chat-turn-like structure were present. Will
+    inspect actual decoded text once the GPU is free (1.4's job is
+    still running) rather than guess.
+  - **Not decided**: whether to retroactively re-run the 6 affected
+    tests under the corrected setup. This is a real GPU-cost call (not
+    a quick fix), so it's surfaced here and in `docs/decisions.md`
+    rather than decided unilaterally -- continuing forward with the
+    remaining checklist under the fixed `generate_trace` either way,
+    since every *new* test benefits from the fix regardless of what
+    happens with the old ones, and the REPORT.md's Setup section will
+    disclose this regardless of the final call.
