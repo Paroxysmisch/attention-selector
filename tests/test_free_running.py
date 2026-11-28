@@ -28,6 +28,37 @@ def test_score_dataframe_aime_and_gpqa():
     assert scored["correct"].tolist() == [True, True, False]
 
 
+def test_score_dataframe_truncated_completion_is_never_correct():
+    """A fallback-extracted number from an unfinished derivation must
+    not count as correct, even if it happens to match -- this is
+    exactly the scenario that silently "scored" 8/240 real dense
+    completions correct before max_new_tokens was fixed (see
+    docs/decisions.md)."""
+    df = pd.DataFrame(
+        {
+            "completion_text": ["...so far I have computed 42 and will continue..."],
+            "answer": ["42"],
+            "dataset": ["aime"],
+            "finish_reason": ["length"],
+        }
+    )
+    scored = score_dataframe(df)
+    assert scored["correct"].tolist() == [False]
+
+
+def test_score_dataframe_hit_eos_false_is_never_correct():
+    df = pd.DataFrame(
+        {
+            "completion_text": ["\\boxed{42}"],
+            "answer": ["42"],
+            "dataset": ["aime"],
+            "hit_eos": [False],
+        }
+    )
+    scored = score_dataframe(df)
+    assert scored["correct"].tolist() == [False]
+
+
 def test_paired_bootstrap_noninferiority_identical_distributions():
     rng_rows = []
     for pid in [f"p{i}" for i in range(20)]:

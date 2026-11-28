@@ -6,10 +6,15 @@
 # correlate 1.2a's teacher-forced KL with 1.2b's free-running
 # divergence on the *same* problems.
 #
-# num_samples_per_problem=3, batch_size=16: the measured HF-oracle-
-# engine throughput (~205 tok/s at batch=16) lands in the brief's own
-# 150-250 tok/s tier -> 3 samples/problem, not the full planned count
-# (see docs/decisions.md's engine-speed entry for the measurement).
+# max_new_tokens=8192, num_samples_per_problem=2: revised after
+# measuring that 3072 tokens left 0/240 dense completions with a
+# boxed answer (every one truncated mid-derivation) -- AIME-difficulty
+# problems in Qwen3 thinking mode need many thousands of tokens. At
+# this length the HF oracle engine's real aggregate throughput
+# (batch=16) is ~76 tok/s, the brief's own <150 tok/s tier -> 2
+# samples/problem, drop stage 5 (GPQA). See docs/decisions.md for both
+# measurements; this supersedes the earlier 150-250-tier/3-sample
+# entry, made before the length issue was caught.
 #
 # budgets: [2048, 1024] are the two base bisection stages (§5.1.2b
 # stage 2-3). The adaptive third stage (one bisection step toward 512
@@ -18,10 +23,10 @@
 # here -- run again with a single updated `budgets` entry once that
 # call is made, per the brief's own staged design.
 model_hf_id: Qwen/Qwen3-8B
-max_new_tokens: 3072
+max_new_tokens: 8192
 num_sink: 128
 num_local: 128
-num_samples_per_problem: 3
+num_samples_per_problem: 2
 batch_size: 16
 budgets: [2048, 1024]
 

@@ -91,11 +91,24 @@ def load_vllm_completions(out_dir: Path) -> pd.DataFrame:
 
 
 def score_dataframe(df: pd.DataFrame, text_col: str = "completion_text") -> pd.DataFrame:
+    """A completion that never naturally stopped (hit the token cap
+    mid-derivation) is scored incorrect outright, regardless of what
+    `score_completion`'s fallback extraction finds -- that fallback
+    (last standalone integer) exists for a completed-but-unboxed
+    answer, not for picking a coincidental number out of an unfinished
+    derivation. Measured why this matters directly: at an earlier,
+    too-small max_new_tokens, 0/240 dense completions had a boxed
+    answer and every one was truncated, yet the naive fallback still
+    "scored" 8/240 correct by coincidence (see docs/decisions.md)."""
     df = df.copy()
     df["correct"] = [
         score_completion(t, a, d)
         for t, a, d in zip(df[text_col], df["answer"], df["dataset"], strict=True)
     ]
+    if "finish_reason" in df.columns:
+        df["correct"] &= df["finish_reason"] == "stop"
+    if "hit_eos" in df.columns:
+        df["correct"] &= df["hit_eos"]
     return df
 
 

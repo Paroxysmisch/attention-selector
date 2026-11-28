@@ -414,3 +414,52 @@ the brief's choice would have. Flagged for the final REPORT.md's
 Setup/deviations section -- B* and the accuracy numbers from 1.2b
 should be read with "possible training-data familiarity with AIME24
 problems" as a caveat, same as 1.2a's results already are implicitly.
+
+## Phase 1, test 1.2b: max_new_tokens=3072 was far too small for real accuracy
+
+Every Phase 1 generation config so far (1.1, 1.2a, 1.3, 1.6, 1.8, 1.4,
+1.5, 1.7) used `max_new_tokens=3072`, including the first attempt at
+1.2b's dense vLLM reference. That budget was fine for every *other*
+test -- they only ever needed some generated text to study attention
+patterns over, not a completed answer. 1.2b is different: it needs
+real pass@1 accuracy, which requires the model to actually *finish*
+reasoning and state a final answer.
+
+**Measured, not assumed**: ran the real dense reference (30 AIME24
+problems x 8 samples, vLLM) at `max_new_tokens=3072`. Checked the
+result before trusting it: **0/240 completions contained a `\boxed{}`
+answer, and every single one hit `finish_reason="length"`** (truncated
+mid-derivation, never naturally stopped). The scoring fallback (last
+standalone integer in the text) "scored" 8/240 as correct -- almost
+certainly coincidental numbers appearing in an unfinished derivation,
+not real answers. At `max_new_tokens=3072`, 1.2b's accuracy numbers
+would have been meaningless noise, not a measurement.
+
+**Measured the budget actually needed**: piloted 6 AIME problems at
+`max_new_tokens=16384` (vLLM) -- 4/6 finished naturally (`stop`) with
+correct boxed answers, at lengths ranging 6,171-15,118 tokens; 2/6
+still hit the 16,384 cap. AIME-difficulty problems in Qwen3 thinking
+mode genuinely need many thousands of tokens, with high variance.
+
+**Decision, under the 12h cap**: raising max_new_tokens this much
+also raises the *per-step* cost for the HF oracle engine, since it's
+O(kv_len) per step (§4.1) -- re-measured aggregate batch=16
+throughput at realistic lengths rather than assuming the earlier
+short-window number held: 768-token window ~205 tok/s, 4096-token
+window ~119 tok/s, **8192-token window ~76 tok/s** (41.6 GiB peak
+memory, still well within budget). This is a real, measured number at
+the lengths 1.2b actually needs, not the short pilot's optimistic one
+-- and it now falls solidly in the brief's own **<150 tok/s tier**:
+**2 samples/problem, drop stage 5 (GPQA)**, superseding the earlier
+150-250-tier call (3 samples) made before this length issue was
+caught. Settled on `max_new_tokens=8192` as the working budget: a
+real, disclosed trade-off (some completions will still truncate, and
+those remain legitimately an "incorrect" result under a bounded
+budget, not an error) against the alternative of either a much
+longer per-stage runtime or cutting problem count/budget stages
+instead -- 8192 keeps 30 problems x 2 samples x 2 budget stages
+comfortably under 12h (~1.75h/stage by this measurement) while fixing
+the real problem (truncation preventing any answer at all).
+
+The dense reference (and its scoring) must be regenerated at
+`max_new_tokens=8192`; the 3072-token run is discarded, not reused.
