@@ -233,6 +233,31 @@ def p1_cross_layer_overlap_cmd(
     )
 
 
+@p1_app.command("phase-switch-dynamics")
+def p1_phase_switch_dynamics_cmd(
+    config: Path = typer.Option(Path("configs/phase1/phase_switch_dynamics.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/phase_switch_dynamics")),
+) -> None:
+    """Test 1.7 (§5.1.7): phase-switch dynamics -- event-aligned
+    averages around boundaries, needle visibility, detectability
+    probes. Resumable: rerunning skips already-completed traces."""
+    import json
+
+    from sparsesel.analysis.phase1.phase_switch_dynamics import run_phase_switch_dynamics_job
+
+    agg = run_phase_switch_dynamics_job(config, run_dir)
+    typer.echo(
+        json.dumps(
+            {
+                "n_traces": agg.get("n_traces"),
+                "boundary_kinds": agg.get("boundary_kinds"),
+                "detectability_probes": agg.get("detectability_probes"),
+            },
+            indent=2,
+        )
+    )
+
+
 @p1_app.command("temporal-stability")
 def p1_temporal_stability_cmd(
     config: Path = typer.Option(Path("configs/phase1/temporal_stability.yaml")),

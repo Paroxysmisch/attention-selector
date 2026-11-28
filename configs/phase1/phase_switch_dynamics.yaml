@@ -1,0 +1,30 @@
+# Test 1.7 (phase-switch dynamics) run config (§5.1.7 /
+# docs/PLAN_phase1.md §2 step 6).
+#
+# Uses the fixed generate_trace (chat-template thinking mode,
+# top_k=20) -- see docs/decisions.md. layers/budget/num_sink/num_local
+# match the project's standard choice (layer_sensitivity.yaml).
+#
+# Dataset mix: no plain "aime" needed here beyond a couple of control
+# traces (this test's real subject is phase-switch and multi-turn
+# boundary behavior); phase_switch supplies both the needle-visibility
+# cases and the fact-use boundary, multiturn supplies turn boundaries.
+model_hf_id: Qwen/Qwen3-8B
+max_new_tokens: 3072
+budget: 1024
+num_sink: 128
+num_local: 128
+layers: [0, 1, 2, 4, 8, 12, 18, 24, 30, 35]
+decode_stride: 8
+
+datasets:
+  aime:
+    hf_id: math-ai/aime24
+    revision: 83a7f387baaa524a8bda0022eac0541582297103
+    num_items: 4
+  phase_switch:
+    num_items: 8
+    target_tokens: 3072
+  multiturn:
+    num_items: 8
+    num_filler_turns: 6
