@@ -1,0 +1,33 @@
+# Test 1.5 (cross-layer/head overlap) run config (§5.1.5 /
+# docs/PLAN_phase1.md §2 step 5).
+#
+# Unlike test 1.4, this test needs *all* 36 layers (the whole point is
+# the cross-layer R[l,l'] matrix), but only at sparse positions -- so
+# decode_stride is coarser (256, vs 1.1/1.8's 128) to keep the
+# O(num_layers^2) per-position cost in check, a deliberate tradeoff
+# documented here rather than discovered mid-run.
+#
+# budget/num_sink/num_local match the project's standard choice (see
+# layer_sensitivity.yaml's comment).
+model_hf_id: Qwen/Qwen3-8B
+max_new_tokens: 3072
+budget: 1024
+num_sink: 128
+num_local: 128
+decode_stride: 256
+
+datasets:
+  aime:
+    hf_id: math-ai/aime24
+    revision: 83a7f387baaa524a8bda0022eac0541582297103
+    num_items: 8
+  gpqa:
+    hf_id: Idavidrein/gpqa
+    revision: 83022cefff930aea54f654c0b282e74b9eeda5c6
+    num_items: 4
+  ruler:
+    num_items: 4
+    target_tokens: 3072
+  phase_switch:
+    num_items: 4
+    target_tokens: 3072

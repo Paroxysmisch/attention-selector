@@ -208,6 +208,31 @@ def p1_layer_sensitivity_cmd(
     )
 
 
+@p1_app.command("cross-layer-overlap")
+def p1_cross_layer_overlap_cmd(
+    config: Path = typer.Option(Path("configs/phase1/cross_layer_overlap.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/cross_layer_overlap")),
+) -> None:
+    """Test 1.5 (§5.1.5): cross-layer/head overlap -- can one layer's
+    selection serve another layer? Resumable: rerunning skips
+    already-completed traces."""
+    import json
+
+    from sparsesel.analysis.phase1.cross_layer_overlap import run_cross_layer_overlap_job
+
+    agg = run_cross_layer_overlap_job(config, run_dir)
+    typer.echo(
+        json.dumps(
+            {
+                "n_traces": agg.get("n_traces"),
+                "mutual_recall_block_radius": agg.get("mutual_recall_block_radius"),
+                "mean_recall_to_other_layers": agg.get("mean_recall_to_other_layers"),
+            },
+            indent=2,
+        )
+    )
+
+
 @p1_app.command("temporal-stability")
 def p1_temporal_stability_cmd(
     config: Path = typer.Option(Path("configs/phase1/temporal_stability.yaml")),
