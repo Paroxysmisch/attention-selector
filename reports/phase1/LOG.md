@@ -548,3 +548,41 @@ a first pass at test 1.1, not the final word on it.
     since every *new* test benefits from the fix regardless of what
     happens with the old ones, and the REPORT.md's Setup section will
     disclose this regardless of the final call.
+
+- **Test 1.4 real run finished**: 20/20 traces (10 AIME, 5 phase-switch,
+  5 multi-turn), 2,000 R(Δ) summary rows + 61,420 per-position
+  change-point rows. (This run used the *old* `generate_trace`,
+  launched before the chat-template fix -- one of the 6 affected
+  tests; see the entry above.)
+  - **Against P1.4** ("R(Δ) >= 0.9 for Δ <= 16 in most layers, decaying
+    beyond that; change points concentrate near phase boundaries and
+    reflection tokens"): **mixed**. At the brief's own 0.9 threshold
+    (not this test's own stricter 0.95 `reuse_horizon_delta_star`,
+    which is a different, harder bar), median R(16) clears 0.9 in 6 of
+    the 10 recorded layers (4, 18, 24, 30 comfortably; 1, 2 just over)
+    and falls just short in the other 4 (0: 0.898, 8: 0.872, 12: 0.869,
+    35: 0.857) -- a slim majority, "most layers" is a fair but not
+    emphatic read of this data. Decay beyond Δ=16 is unambiguous and
+    monotonic in every layer (down to 0.32-0.77 by Δ=512). Layer 30 is
+    the standout: still at 0.955 median R even at Δ=32, well above
+    every other recorded layer.
+  - **Change-point part is clearly refuted, not just unsupported**:
+    overall change-point rate (R(1) < 0.7, this test's own threshold)
+    is 0.00049 -- essentially never. Where it does happen, the rate is
+    *higher* "elsewhere" (0.00049) than at reflection tokens (0.0, n=286)
+    or near the prompt/generation boundary (0.0, n=660) -- the exact
+    opposite of "concentrate near boundaries and reflection tokens."
+    The real story this data tells isn't "stable punctuated by sharp
+    jumps at predictable moments" -- it's "gradual, continuous decay
+    with essentially no sharp single-step jumps anywhere," which is a
+    different shape than the prediction assumed.
+  - **Corroborates the chat-template finding**: `is_think_end` has
+    `n=0` across all 61,420 sampled positions in this (pre-fix) run --
+    zero `</think>` tags were found in any of the 20 traces' generated
+    text, consistent with these being raw completions rather than real
+    thinking-mode turns. Circumstantial but consistent evidence,
+    logged here rather than treated as confirmation (a single
+    aggregate count isn't the same as inspecting the actual text).
+  - Saved to `reports/phase1/tables/temporal_stability.json` /
+    `_run.json`. Full per-layer R(Δ) curves in that file; not every
+    number is repeated here.
