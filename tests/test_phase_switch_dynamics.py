@@ -167,3 +167,47 @@ def test_phase_switch_dynamics_pilot_on_real_model(qwen_model_and_tokenizer):
     assert len(event_df) > 0
     assert "prompt_end" in event_df["boundary_kind"].unique()
     assert needle == {}  # aime traces have no planted fact
+
+
+@pytest.mark.skipif(
+    not torch.cuda.is_available(), reason="requires CUDA for a realistic model forward pass"
+)
+def test_phase_switch_dynamics_needle_visibility_on_real_model(qwen_model_and_tokenizer):
+    """Regression test for the fixed_mask indexing bug that crashed the
+    real Qwen3-8B job (fixed_mask is (n, kv_len), no head dim, unlike
+    candidate/buf) -- exercises compute_needle_visibility, which the
+    generic AIME pilot above never reaches (needs a phase_switch
+    trace with a real fact span)."""
+    from sparsesel.analysis.phase1.concentration import generate_trace
+    from sparsesel.analysis.phase1.phase_switch_dynamics import analyze_trace
+    from sparsesel.data.phase_switch import generate_phase_switch_item
+
+    model, tokenizer = qwen_model_and_tokenizer
+    item = generate_phase_switch_item(tokenizer, target_prompt_tokens=200, seed=0)
+    trace = generate_trace(
+        model,
+        tokenizer,
+        item.prompt,
+        trace_id="pilot_needle",
+        dataset="phase_switch",
+        max_new_tokens=64,
+        use_chat_template=True,
+    )
+    cfg = PhaseSwitchDynamicsConfig(
+        layers=[0, 1],
+        budget=32,
+        num_sink=8,
+        num_local=8,
+        decode_stride=4,
+        window_radius=16,
+        prompt_sample_stride=4,
+    )
+    meta = {
+        "fact_char_position": item.fact_char_position,
+        "end_of_prompt_char_position": item.end_of_prompt_char_position,
+        "fact_value": item.fact_value,
+    }
+    whole_df, event_df, needle = analyze_trace(model, tokenizer, trace, item.prompt, meta, cfg)
+    assert needle != {}
+    assert "in_topk_by_budget" in needle
+    assert "steps_before_answer_mass_rises" in needle

@@ -549,7 +549,11 @@ def compute_needle_visibility(
             # sink+local per §4.1), not just the extra-ranked portion:
             # a fact trivially inside the sink/local window is still
             # visible under budget B, so check that too.
-            fact_in_fixed = bool(fixed_mask[0, ai, fact_span[0] : fact_span[1]].any().item())
+            # fixed_mask is (n, kv_len) -- sink/local depend only on
+            # position and key index, not on head, so there's no head
+            # dim to index here (unlike candidate/buf, which are
+            # (kv_heads, n, kv_len)).
+            fact_in_fixed = bool(fixed_mask[ai, fact_span[0] : fact_span[1]].any().item())
             for b in cfg.needle_budgets:
                 extra = max(0, b - int(fixed[ai].item()))
                 vals, idx = torch.topk(
