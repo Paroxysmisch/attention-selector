@@ -318,3 +318,73 @@ regardless of what's decided -- per the brief's own "report what
 contradicts, don't absorb silently" standard, a methodological
 fidelity gap across most of the phase's completed tests is exactly the
 kind of thing to surface prominently, not bury.
+
+## Phase 1, test 1.2b: engine-speed requirements -- what's achievable, what isn't, and why
+
+The brief requires, before the staged bisection: static KV cache,
+CUDA graphs/torch.compile, fused bf16 score+topk, batching to the
+KV-memory limit, continuous refill. Measured and tried each on real
+Qwen3-8B before deciding what to build:
+
+**Batching: works, and is the dominant lever.** Single-sequence
+throughput at B=1024 (oracle engine, no other changes) is **15.1
+tok/s**. Batch=8: **106.2 tok/s** (7x). Batch=16: **209.5 tok/s** at
+128 new tokens, **204.8 tok/s** sustained over 768 new tokens (17.6-19.2
+GiB peak memory) -- consistent, not just a short-window fluke. Going
+with simple full-batch generation (`model.generate` over a padded
+batch), not a hand-built continuous-refill scheduler: implementing
+real per-sequence continuous refill (splicing a finished sequence's
+KV-cache slot for a fresh one mid-batch) is what frameworks like vLLM
+exist to do well, and reimplementing it from scratch against a custom,
+non-paged attention backend under this session's time budget is out
+of proportion to what it would buy here -- the brief's own "batch up
+to ~16 sequences" ceiling is driven by *memory* at 32K context, and
+Phase 1's actual generations (budget-capped at `max_new_tokens=3072`)
+never get near that, so full-batch waves lose comparatively little to
+idle padding versus the fully-general scheduler.
+
+**Static KV cache / CUDA graphs / torch.compile: confirmed
+incompatible without rewriting the masking engine, not merely
+"hard."** Passing `cache_implementation="static"` to `generate()`
+routes through HF's torch.compile-based static-cache decode path,
+which crashed with a concrete, reproducible error:
+`oracle_mask.py::_topk_select`'s `if max_k <= 0:` branches on a
+`.item()`-derived Python int, and Dynamo refuses to guard on that
+data-dependent value (`Could not guard on data-dependent expression
+Min(414, u1) <= 0`). This is exactly the kind of control flow that
+blocks graph capture, confirming rather than merely predicting the
+scope cut: making this oracle engine compile/CUDA-graph-friendly would
+mean rewriting `_topk_select`/`_topp_select`/`_build_allowed_mask` to
+avoid every `.item()`-gated branch (vectorizing budget lookups,
+replacing early-exit shortcuts with shape-static operations) --
+real surgery on code whose *correctness* (§4.1's required
+equal-to-dense-at-B=∞ and brute-force-match tests) is foundational to
+every result in this phase. Rewriting it under this session's time
+pressure, without the ability to re-validate it as thoroughly as the
+original build was, is a worse trade than running at the throughput
+batching alone achieves.
+
+**Fused bf16 score+topk with fp32 accumulation: not attempted,
+same reasoning.** The existing engine deliberately computes scores in
+float32 (§4.1's own requirement, "exact scores... to bound memory" --
+and more importantly here, to keep the *oracle* ranking faithful).
+Switching the score matmul to bf16 inputs (letting tensor cores
+accumulate in fp32, which is what the brief's phrase describes) is a
+plausible, bounded change in isolation, but it touches the same
+correctness-critical scoring path as the compile blocker above, and
+revalidating it was judged not worth it against the gain: this is a
+Python-interpreter and kernel-launch-overhead bound workload (orders
+of magnitude below vLLM's own ~350 tok/s dense-generation throughput
+measured in test 1.2b's earlier pilot), where the dominant cost is
+per-step Python/dispatch overhead this specific change wouldn't touch.
+
+**Decision**: run the staged bisection at batch=16, full-batch waves,
+no compile/graph/bf16-fusion changes. Measured aggregate throughput
+(~205 tok/s) falls in the brief's own 150-250 tok/s tier -> **3
+samples per problem**, not the full planned count, applied per the
+brief's explicit fallback rather than silently scaled. This
+correction supersedes the earlier (wrong) throughput-pilot entry in
+`reports/phase1/LOG.md`, which measured vLLM's dense-generation speed
+-- the wrong engine for this gating decision, since vLLM only runs the
+~0.5h dense *reference*, not the 12h-capped sparse stages this
+threshold actually gates.

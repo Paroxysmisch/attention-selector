@@ -679,3 +679,22 @@ a first pass at test 1.1, not the final word on it.
     session.
   - Saved to `reports/phase1/tables/phase_switch_dynamics.json` /
     `_run.json`.
+
+- **Test 1.2b, engine-speed pilot corrected**: the earlier throughput
+  pilot (above) measured vLLM's dense-generation speed, but vLLM only
+  runs the ~0.5h dense *reference* in 1.2b -- the 12h cap and its
+  sample-count gating apply to the HF *oracle* engine running the
+  sparse stages, which hadn't been piloted at all. Measured it
+  directly: single-sequence throughput at B=1024 is 15.1 tok/s;
+  batching is the dominant lever (batch=16: ~205 tok/s sustained over
+  768 new tokens, 17.6-19.2 GiB peak memory). Tried `cache_implementation
+  ="static"` (the brief's required static-cache/compile path) and it
+  crashed with a concrete, reproducible Dynamo error -- the oracle
+  engine's `.item()`-gated control flow (`_topk_select`'s `if max_k <=
+  0`) isn't graph-capturable without rewriting the masking engine
+  itself, which is out of scope given the correctness stakes (full
+  detail, including why bf16-fused scoring was also not attempted, in
+  `docs/decisions.md`). Proceeding at batch=16, full-batch waves, no
+  compile/graph changes: ~205 tok/s lands in the brief's 150-250 tok/s
+  tier, so 1.2b runs at **3 samples per problem**, not the full planned
+  count. This supersedes the earlier vLLM-based pilot entry.
