@@ -208,6 +208,31 @@ def p1_layer_sensitivity_cmd(
     )
 
 
+@p1_app.command("temporal-stability")
+def p1_temporal_stability_cmd(
+    config: Path = typer.Option(Path("configs/phase1/temporal_stability.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/temporal_stability")),
+) -> None:
+    """Test 1.4 (§5.1.4): temporal stability -- reuse recall R(Δ) of
+    the oracle top-k set across decode steps, change-point detection.
+    Resumable: rerunning skips already-completed traces."""
+    import json
+
+    from sparsesel.analysis.phase1.temporal_stability import run_temporal_stability_job
+
+    agg = run_temporal_stability_job(config, run_dir)
+    typer.echo(
+        json.dumps(
+            {
+                "n_traces": agg.get("n_traces"),
+                "reuse_horizon_delta_star": agg.get("reuse_horizon_delta_star"),
+                "change_points": agg.get("change_points"),
+            },
+            indent=2,
+        )
+    )
+
+
 def main() -> None:
     app()
 

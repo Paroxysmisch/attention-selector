@@ -198,6 +198,7 @@ def _build_items(config: dict[str, Any]) -> list[tuple[str, str, str]]:
     from transformers import AutoTokenizer
 
     from sparsesel.data.loaders import load_aime, load_gpqa_diamond
+    from sparsesel.data.multiturn import generate_multiturn_item, render_prompt
     from sparsesel.data.phase_switch import generate_phase_switch_item
     from sparsesel.data.ruler.generators import GENERATORS
 
@@ -233,6 +234,12 @@ def _build_items(config: dict[str, Any]) -> list[tuple[str, str, str]]:
         for i in range(ps_cfg["num_items"]):
             gen_item = generate_phase_switch_item(tokenizer, ps_cfg["target_tokens"], seed=i)
             items.append((f"phase_switch_{i}", "phase_switch", gen_item.prompt))
+
+    if "multiturn" in ds:
+        mt_cfg = ds["multiturn"]
+        for i in range(mt_cfg["num_items"]):
+            mt_item = generate_multiturn_item(mt_cfg["num_filler_turns"], seed=i)
+            items.append((f"multiturn_{i}", "multiturn", render_prompt(mt_item)))
 
     return items
 

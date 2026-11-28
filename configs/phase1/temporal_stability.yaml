@@ -1,0 +1,37 @@
+# Test 1.4 (temporal stability) run config (§5.1.4 /
+# docs/PLAN_phase1.md §2 step 5).
+#
+# Dataset mix matches the brief's own sizing exactly: 10 AIME + 5
+# phase-switch + 5 multi-turn = 20 traces (unlike 1.8's reduced count,
+# this test's per-trace cost is one forward pass regardless of layer
+# count, so there's no reason to shrink it).
+#
+# layers: a depth-spanning subset (not all 36 -- the brief explicitly
+# allows "all layers or a configurable subset" given cost), weighted
+# toward the front per test 1.8's finding that sensitivity is
+# front-loaded and decays monotonically with depth.
+#
+# budget/num_sink/num_local match 1.2a/1.8's choice (see
+# layer_sensitivity.yaml's comment) for the same reason: a budget past
+# the sink+local floor but short of saturation.
+model_hf_id: Qwen/Qwen3-8B
+max_new_tokens: 3072
+budget: 1024
+num_sink: 128
+num_local: 128
+layers: [0, 1, 2, 4, 8, 12, 18, 24, 30, 35]
+deltas: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512]
+anchor_stride: 8
+change_point_r1_threshold: 0.7
+
+datasets:
+  aime:
+    hf_id: math-ai/aime24
+    revision: 83a7f387baaa524a8bda0022eac0541582297103
+    num_items: 10
+  phase_switch:
+    num_items: 5
+    target_tokens: 3072
+  multiturn:
+    num_items: 5
+    num_filler_turns: 6
