@@ -16,24 +16,22 @@
 # measurements; this supersedes the earlier 150-250-tier/3-sample
 # entry, made before the length issue was caught.
 #
-# budgets: [2048, 1024] (the two base stages) both failed non-
-# inferiority decisively (diff -19.2pp, 95% CI [-30.0,-9.6], margin
-# -5pp -- see reports/phase1/LOG.md). Per the brief's own bisection
-# rule ("if B=2048 is not non-inferior -> B=4096"), now testing 4096
-# instead of stopping or trying something below 1024.
-# run_dense_equivalence: true -- this stage was added to the code
-# after the B=2048/1024 job had already started, so it never ran;
-# this invocation is the first to reach it (resumable: completed
-# budget_2048/1024 pairs are skipped, only B=4096 + dense_equivalence
-# run fresh).
+# budgets: [2048, 1024, 4096] -- rerunning all three from scratch.
+# The previous run of these three (reported "B* not found, all three
+# at an identical 6.67% pass rate") was corrupted by a row-attribution
+# bug in run_oracle_stage (fixed; see docs/decisions.md and the
+# retraction in reports/phase1/LOG.md): roughly half of every wave's
+# generated completions were scored against the *wrong* problem's
+# answer. dense_equivalence already completed correctly (num_samples=1
+# never hit the buggy code path) and is not rerun here.
 model_hf_id: Qwen/Qwen3-8B
 max_new_tokens: 8192
 num_sink: 128
 num_local: 128
 num_samples_per_problem: 2
 batch_size: 16
-budgets: [4096]
-run_dense_equivalence: true
+budgets: [2048, 1024, 4096]
+run_dense_equivalence: false
 
 datasets:
   aime:
