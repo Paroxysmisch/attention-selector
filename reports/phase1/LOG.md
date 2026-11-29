@@ -799,3 +799,43 @@ a first pass at test 1.1, not the final word on it.
   - Saved to `reports/phase1/tables/free_running/` (dense_scored,
     dense_equivalence_scored, budget_{2048,1024,4096}_scored,
     noninferiority.json, schedule_summary.json).
+
+- **CORRECTION, retracting the "B* not found" finding above**: found a
+  critical bug in `run_oracle_stage` while debugging a crash in test
+  1.9 (duplicate `(problem_id, sample_index)` rows in 1.2b's saved
+  results led straight to it). `pending` was built as `[(item,s) for
+  item in items for s in range(num_samples)]`, so with
+  `num_samples=2` and `batch_size=16`, every wave naturally mixed both
+  sample indices (8 items x 2 samples = 16). The mixed-wave branch
+  regrouped the generated samples by sample index, then zipped that
+  regrouped list against the *original*, interleaved wave order --
+  silently pairing roughly half of every wave's generated completions
+  with the *previous* item's prompt and gold answer. A completion
+  genuinely derived from problem A's prompt would then get scored
+  against problem B's answer, which essentially never matches by
+  coincidence.
+  - **This invalidates every sparse-budget pass rate reported above**
+    (B=1024, 2048, 4096, all at a suspiciously identical 6.67%) --
+    that uniformity across three different budgets, which should have
+    been a bigger red flag at the time, is consistent with the bug
+    dominating the signal rather than a genuine budget-independent
+    effect. Dense (vLLM) and `dense_equivalence` (`num_samples=1`,
+    never hits the mixed-wave branch) were **not** affected and their
+    numbers stand.
+  - **Fixed** (see the commit): `pending` now groups by sample index
+    first so a wave practically never mixes indices for this
+    project's configs, and the mixed-wave fallback itself is now
+    correct regardless (builds the ordered-items list in the same
+    order as the generated samples, rather than re-using the original
+    wave order). Added a regression test that exercises the
+    mixed-wave path directly and checks per-row attribution, not just
+    row counts, which is exactly what the original pilot test (len(df)
+    == 4) failed to catch.
+  - **Re-running** all three sparse budget stages from scratch (old
+    `budget_{1024,2048,4096}` raw waves and `completed.json` deleted,
+    not resumed -- resuming would just replay the corrupted
+    attribution) to get valid numbers. The teacher-forced side of test
+    1.9 (fresh traces, independent of this code path entirely) is
+    **not** affected and its results stand; only 1.9's
+    divergence-vs-outcomes step (which depends on 1.2b's saved
+    completions) needs the rerun to complete.
