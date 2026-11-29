@@ -1,0 +1,29 @@
+# Test 1.9 (error compounding) run config (§5.1.9 /
+# docs/PLAN_phase1.md §2 step 9).
+#
+# Fresh traces, not 1.2a's stored ones (generate_trace had no fixed
+# seed when 1.2a ran, so its exact traces aren't reproducible --
+# computing both single-step and accumulated KL on newly generated
+# traces in the same pass gives a cleaner, directly-comparable
+# dataset instead).
+#
+# budgets [1024, 2048]: the two lower bisection stages from test 1.2b,
+# since those are exactly the budgets whose near-zero single-step KL
+# (reports/phase1/tables/oracle_sufficiency.json) failed to predict
+# free-running collapse -- this test asks why.
+#
+# ~10 AIME traces per the brief's own sizing; decode_stride matches
+# 1.2a's (64) for a like-for-like single-step KL comparison.
+model_hf_id: Qwen/Qwen3-8B
+max_new_tokens: 3072
+decode_stride: 64
+num_sink: 128
+num_local: 128
+budgets: [1024, 2048]
+free_running_dir: data/phase1_runs/free_running
+
+datasets:
+  aime:
+    hf_id: math-ai/aime24
+    revision: 83a7f387baaa524a8bda0022eac0541582297103
+    num_items: 10

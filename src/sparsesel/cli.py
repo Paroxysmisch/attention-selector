@@ -233,6 +233,23 @@ def p1_cross_layer_overlap_cmd(
     )
 
 
+@p1_app.command("error-compounding")
+def p1_error_compounding_cmd(
+    config: Path = typer.Option(Path("configs/phase1/error_compounding.yaml")),
+    run_dir: Path = typer.Option(Path("data/phase1_runs/error_compounding")),
+) -> None:
+    """Test 1.9 (§5.1.9): error compounding -- single-step vs
+    accumulated teacher-forced KL, decision-point permutation test,
+    and (if test 1.2b's outputs are present) divergence-vs-outcomes.
+    Resumable: rerunning skips already-completed traces."""
+    import json
+
+    from sparsesel.analysis.phase1.error_compounding import run_error_compounding_job
+
+    agg = run_error_compounding_job(config, run_dir)
+    typer.echo(json.dumps(agg, indent=2))
+
+
 @p1_app.command("free-running")
 def p1_free_running_cmd(
     config: Path = typer.Option(Path("configs/phase1/free_running.yaml")),
