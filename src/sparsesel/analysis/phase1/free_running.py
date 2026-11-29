@@ -139,10 +139,14 @@ def run_oracle_stage(
         set(json.loads(completed_path.read_text())) if completed_path.exists() else set()
     )
 
+    # Grouped by sample_index first (not interleaved per item) so a
+    # wave practically never mixes sample indices as long as
+    # batch_size <= len(items) -- avoids relying on the mixed-wave
+    # fallback below for any configuration this project actually uses.
     pending: list[tuple[dict[str, Any], int]] = [
         (item, s)
-        for item in items
         for s in range(num_samples)
+        for item in items
         if f"{item['problem_id']}::{s}" not in completed
     ]
 
@@ -150,23 +154,27 @@ def run_oracle_stage(
         if deadline is not None and time.monotonic() > deadline:
             break
         wave = pending[start : start + batch_size]
-        # group by sample_index so every request in one generate() call
-        # shares a seed stream role (not required for correctness, just
-        # keeps each wave's seeds simple to reason about); mixed
-        # sample_index waves work fine too since seeds are still
-        # (problem_id, sample_index)-derived regardless of grouping.
-        prompts = [it["prompt"] for it, _ in wave]
-        problem_ids = [it["problem_id"] for it, _ in wave]
         sample_indices = {s for _, s in wave}
         if len(sample_indices) == 1:
             sample_index = next(iter(sample_indices))
+            prompts = [it["prompt"] for it, _ in wave]
+            problem_ids = [it["problem_id"] for it, _ in wave]
             samples = batched_oracle_generate(
                 model, tokenizer, prompts, problem_ids, sample_index, max_new_tokens, oracle_config
             )
+            ordered_wave = wave
         else:
-            # mixed sample_index wave: fall back to one call per
-            # distinct sample_index subset to keep seeding correct.
+            # Mixed sample_index wave (only possible if batch_size >
+            # len(items)): one generate() call per distinct
+            # sample_index. `samples` and `ordered_wave` are built in
+            # the *same* grouped order here -- zipping the result
+            # against the original (interleaved) `wave` instead would
+            # silently pair each sample with the wrong item (caught via
+            # a real run: every row in a mixed wave came out attributed
+            # to the wrong problem's prompt/answer, since item and
+            # sample advance through different orderings).
             samples = []
+            ordered_wave = []
             for s in sample_indices:
                 sub = [(it, idx) for it, idx in wave if idx == s]
                 sub_samples = batched_oracle_generate(
@@ -179,9 +187,10 @@ def run_oracle_stage(
                     oracle_config,
                 )
                 samples.extend(sub_samples)
+                ordered_wave.extend(sub)
 
         rows = []
-        for (item, _), sample in zip(wave, samples, strict=True):
+        for (item, _), sample in zip(ordered_wave, samples, strict=True):
             text = decode_sample(tokenizer, sample)
             rows.append(
                 {

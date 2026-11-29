@@ -135,6 +135,22 @@ def test_run_oracle_stage_pilot_is_resumable(qwen_model_and_tokenizer, tmp_path)
         batch_size=4,
     )
     assert len(df) == 4  # 2 items x 2 samples
+    # batch_size=4 > len(items)=2, so this necessarily exercises the
+    # mixed-sample_index-wave path (both p0 and p1 x both samples fit
+    # in one wave) -- every row's answer must match its own
+    # problem_id, not get cross-attributed to the other item (the
+    # real bug this regression test caught: a zip-order mismatch
+    # silently paired each generated sample with the *previous*
+    # item's prompt/answer in a mixed wave).
+    expected_answer = {"p0": "4", "p1": "8"}
+    for _, row in df.iterrows():
+        assert row["answer"] == expected_answer[str(row["problem_id"])]
+    # exactly 2 rows per problem_id (sample_index 0 and 1), and every
+    # (problem_id, sample_index) pair appears exactly once -- the bug
+    # produced duplicate (problem_id, sample_index) pairs instead.
+    pair_counts = df.groupby(["problem_id", "sample_index"]).size()
+    assert (pair_counts == 1).all()
+    assert len(pair_counts) == 4
 
     # rerun: everything already completed, should return the same rows
     # without regenerating (and without erroring on an empty wave list).
