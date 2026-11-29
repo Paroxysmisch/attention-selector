@@ -737,3 +737,65 @@ a first pass at test 1.1, not the final word on it.
     added to the scheduler after this job had already started (see
     the dense_equivalence commit), so this run never reached it.
     Queued for after B=4096, time permitting.
+
+- **Test 1.2b complete (headline finding): B* not found in {1024, 2048,
+  4096} -- and teacher-forced single-step KL completely fails to
+  predict this.** Full run: dense_equivalence stage (B=∞ through the
+  HF oracle engine itself, seed index 0) and the B=4096 bisection step
+  both finished.
+  - **Engine-equivalence check passes**: oracle-dense (B=∞) vs
+    vLLM-dense, diff -2.5pp, 95% CI [-13.3, +7.5] -- straddles zero,
+    consistent with the two engines agreeing within this sample
+    size's noise (n=30 problems is small; this is a sanity check, not
+    a precise measurement). The two engines' sampling implementations
+    don't produce token-identical output (different RNG streams, see
+    docs/decisions.md), but their *accuracy* agrees.
+  - **B=4096 fails non-inferiority exactly as badly as B=1024/2048
+    did**: pass@1 = 6.67% (4/60), diff vs dense -19.2pp, CI
+    [-30.0, -9.6] -- identical to the two lower budgets. Isolating
+    sparsification specifically (B=4096 vs the *same-engine*
+    oracle-dense baseline, removing any vLLM-vs-HF engine difference
+    from the comparison): diff -16.7pp, CI [-31.7, -5.0] -- still
+    decisive. The brief's bisection rule only specifies one escalation
+    step (2048 not non-inferior -> try 4096); having now also failed
+    at 4096, there's no further brief-specified step, and this
+    session stopped the budget search here rather than continuing to
+    guess at ever-larger budgets -- reported as "B* not found in the
+    tested range," not a precise B*.
+  - **The headline comparison**: test 1.2a's own stored teacher-forced
+    results (`reports/phase1/tables/oracle_sufficiency.json`) show
+    median single-step KL at B=1024/2048/4096 of **8-10e-8 nats** --
+    saturated near zero, the same "no detectable per-layer signal"
+    territory test 1.8 independently found at B=1024. By every
+    single-step measure this phase has used, these budgets looked
+    essentially indistinguishable from dense. Free-running generation
+    at the *identical* budgets collapses to 6.67% pass@1 against
+    dense's 25.8%. **Teacher-forced KL predicts none of this.** This
+    directly answers the brief's own decision-rule question for 1.2
+    ("if teacher-forced KL predicts the free-running results well,
+    later phases can use 1.2a-style metrics as the cheap main
+    measure... report how well they agree") -- the honest answer is
+    that they do not agree at all, at least not in this regime.
+  - **Interpretation**: tiny, non-zero per-step distortions (median KL
+    ~1e-7 nats, not exactly 0) compounding over the 3,000-8,000+
+    decode steps a real AIME derivation needs is a far more plausible
+    explanation than a single catastrophic step -- consistent with
+    accuracy collapsing similarly across finish-rate (hit_eos ~22-27%
+    for every sparse budget, close to dense's 25.8%) while
+    conditional-on-finishing accuracy craters (25-31% sparse vs 100%
+    dense at every tested budget). This is exactly test 1.9's own
+    subject (error compounding) and is strong, direct empirical
+    support for H1/H5 -- the project's core motivating hypotheses --
+    rather than a minor caveat.
+  - **Decision-rule consequence (§5.1.2 "If B* <= 1% of context and
+    sink+local alone is close to dense, accuracy headroom is small ->
+    pitch bytes/latency/robustness instead")**: the opposite problem
+    showed up here -- headroom is not small, it's catastrophic, and
+    worse, it is *invisible to the cheap teacher-forced metric the
+    rest of this phase relied on*. This should be flagged prominently
+    in the final report: any Phase 2+ design that validates a
+    selector using only teacher-forced/single-step metrics risks
+    missing exactly this failure mode.
+  - Saved to `reports/phase1/tables/free_running/` (dense_scored,
+    dense_equivalence_scored, budget_{2048,1024,4096}_scored,
+    noninferiority.json, schedule_summary.json).
