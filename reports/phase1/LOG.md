@@ -839,3 +839,44 @@ a first pass at test 1.1, not the final word on it.
     **not** affected and its results stand; only 1.9's
     divergence-vs-outcomes step (which depends on 1.2b's saved
     completions) needs the rerun to complete.
+
+- **Test 1.2b rerun complete (corrected headline finding)**: all three
+  sparse budget stages (B=2048, 1024, 4096; 30 aime24 problems x 2
+  samples each) finished with the row-attribution bug fixed. Unlike
+  the retracted run, the three pass rates are no longer suspiciously
+  identical:
+  - B=2048: 18.3% (11/60) vs dense 25.8% (62/240, vLLM reference,
+    n=30 problems, 8 samples/problem originally). diff = -7.5pp, 95%
+    cluster-bootstrap CI [-16.7pp, +0.4pp] (n_boot=1000, resampling
+    whole problems per §3). Not non-inferior at the pre-registered
+    -5pp margin (CI crosses below it).
+  - B=1024: 21.7% (13/60) vs dense 25.8%. diff = -4.2pp, CI [-10.4pp,
+    +1.7pp]. Also not non-inferior (CI lower bound below -5pp,
+    although closer to the margin than B=2048).
+  - B=4096: 21.7% (13/60) vs dense 25.8%. diff = -4.2pp, CI [-12.5pp,
+    +4.6pp]. Also not non-inferior -- widest CI of the three (fewest
+    effective constraints from budget, but still only 30-problem
+    paired power).
+  - **Revised headline**: non-inferiority is not established at any
+    tested budget under the pre-registered -5pp margin and this
+    problem count/sample count. The point estimates are not
+    monotonic in budget (B=1024 and B=4096 tie at 21.7%, both above
+    B=2048's 18.3%) -- with only 30 problems x 2 samples, this is
+    plausibly just sampling noise rather than a real non-monotonicity,
+    and should not be read as "B=1024 is sufficient, more budget
+    doesn't help." The CIs are wide enough (all include 0) that "no
+    detectable accuracy cost at any of these budgets" is also not
+    ruled out; what *is* ruled out is a confident non-inferiority
+    claim at -5pp with this amount of data. A larger problem count
+    would be needed to resolve B* more precisely -- flagged as a
+    scope/power limitation for the final report, not pursued further
+    given the dense reference is already fixed at n=30.
+  - This replaces both the original "B* not found, 6.67% everywhere"
+    finding (now known to be a measurement artifact of the
+    attribution bug) and should be read as the first trustworthy
+    1.2b sparse-stage result in this log.
+  - Saved to `reports/phase1/tables/free_running/` (budget_{2048,1024,
+    4096}_scored.parquet copied from the rerun's run_dir,
+    noninferiority.json recomputed against the existing
+    dense_scored.parquet -- the dense vLLM reference itself was never
+    affected by the bug and was not regenerated).
