@@ -1,0 +1,32 @@
+{
+  "n_traces": 10,
+  "n_rows": 960,
+  "by_budget": [
+    {
+      "budget": 1024,
+      "kl_single_step": 6.01346130224556e-07,
+      "kl_accumulated": 1.2077085784767405e-06,
+      "accumulation_ratio": 2.0083418147644108
+    },
+    {
+      "budget": 2048,
+      "kl_single_step": 1.1376078390412658e-07,
+      "kl_accumulated": 1.5341439052463102e-07,
+      "accumulation_ratio": 1.3485700894424484
+    }
+  ],
+  "divergence_vs_outcomes": {
+    "n_pairs": 60,
+    "n_with_divergence": 60,
+    "median_first_divergence_token": 129.0,
+    "mean_length_inflation": -86.83333333333333,
+    "sparse_pass_rate": 0.21666666666666667
+  },
+  "decision_point_permutation_test": {
+    "observed_gap": 0.00285986475002235,
+    "p_value": 0.0,
+    "n_perm": 2000,
+    "perm_gap_mean": 4.742567212529607e-06,
+    "perm_gap_std": 0.00024701495399200957
+  }
+}

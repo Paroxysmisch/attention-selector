@@ -880,3 +880,49 @@ a first pass at test 1.1, not the final word on it.
     noninferiority.json recomputed against the existing
     dense_scored.parquet -- the dense vLLM reference itself was never
     affected by the bug and was not regenerated).
+
+- **Test 1.9 (error compounding) complete**: 10 fresh aime24 traces,
+  budgets [1024, 2048], decode_stride=64 (matching 1.2a). Teacher-
+  forced side (single-step vs accumulated KL, independent of the
+  free_running.py attribution bug) was already valid; divergence-vs-
+  outcomes rerun now against the corrected 1.2b budget_{1024,2048}
+  data.
+  - **Accumulation ratio (does sparse error compound across decode
+    steps, beyond what single-step KL predicts?)**: B=1024,
+    kl_single_step median 6.0e-7 nats, kl_accumulated 1.2e-6 ->
+    ratio 2.0x. B=2048: 1.1e-7 -> 1.5e-7, ratio 1.3x. Both single-
+    step and accumulated KL are tiny in absolute terms at this
+    decode_stride -- consistent with 1.2a's own finding that
+    teacher-forced KL is near-zero at these budgets even though
+    1.2b's free-running pass rates show a real accuracy gap. The
+    >1x ratio at both budgets (more so at B=1024) is weak evidence
+    that some accumulation happens, but the absolute scale is small
+    enough that this alone would not have predicted 1.2b's ~4-7.5pp
+    accuracy drop -- reinforcing 1.2a/1.2b's joint finding that
+    teacher-forced single-step KL is not a reliable proxy for
+    free-running degradation.
+  - **Decision-point permutation test**: observed KL gap between
+    decision-point (top-decile dense entropy) and other positions =
+    0.00286 nats, permutation null mean 4.7e-6, std 2.5e-4, p=0.0
+    over 2000 permutations. Decision points really do carry
+    disproportionately more sparse-induced KL than typical positions
+    -- supports the hypothesis that high-entropy/decision steps are
+    where sparse attention's local error is most consequential, even
+    though the overall accumulation ratio above is modest.
+  - **Divergence vs. outcomes**: 60 paired rows (30 problems x 2
+    budgets), median first token-level divergence from the shared-
+    seed dense_equivalence trace at token 129 (i.e. sparse decoding
+    diverges from the dense-engine trace fairly early, well before
+    most AIME derivations finish), mean length_inflation -86.8
+    tokens (sparse completions trend *shorter* than their dense-
+    equivalence pair, not longer -- no evidence of a sparse "runaway
+    rambling" failure mode; if anything completions truncate/converge
+    earlier). sparse_pass_rate 21.7% here (combined across the two
+    budgets' matched pairs) is consistent with 1.2b's own per-budget
+    rates.
+  - Not yet built: the entropy-triggered budget-boost intervention
+    (~1.5 GPU-hour allowance per the brief) -- this is 1.9's one
+    unbuilt exploratory piece, remaining open.
+  - Saved to `reports/phase1/tables/error_compounding.json` (+
+    `_run.json`); raw per-trace rows and `divergence_vs_outcomes.parquet`
+    remain in `data/phase1_runs/error_compounding/`.
